@@ -100,8 +100,10 @@ jobs:
 
       # Maven Central's download network now and then says "not found" for a
       # file it has. Gradle remembers that answer, so the retry has to ask again.
+      # AGP only makes unit tests for the debug build. They test the app's
+      # plain logic, which is the same code in the release build.
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testArm64ReleaseUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64ReleaseUnitTest; }
+        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64DebugUnitTest; }
 
       - name: Build the release APKs
         env:

@@ -64,8 +64,9 @@ jobs:
           PARTYDROP_KEYSTORE_PASSWORD: partydrop-test
           PARTYDROP_KEY_ALIAS: test
         run: |
-          ./gradlew --no-daemon :app:assembleRelease
-          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
+          # An rc version, the same way the Release workflow passes one.
+          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)-rc1
+          ./gradlew --no-daemon -Ppartydrop.versionName="$version" :app:assembleRelease
           for apk in app/build/outputs/apk/*/release/*.apk; do
             tools/check_release_apk.sh "$apk" "$version" allow-test-key
           done
