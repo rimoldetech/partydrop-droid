@@ -1,13 +1,27 @@
-# Builds cloudflared for Android (arm64 and x86_64) from Cloudflare's source at
-# the tag in cloudflared.version, then runs the x86_64 build in an emulator and
-# proves a real quick tunnel works from Android. As a control, Cloudflare's
-# plain Linux build runs in the same emulator and should fail its DNS lookups.
+# Runs the Android build of cloudflared in an emulator and proves a real quick
+# tunnel works from Android. As a control, Cloudflare's plain Linux build runs
+# in the same emulator and should fail its DNS lookups. Runs when anything
+# cloudflared-related changes.
 name: cloudflared for Android
 
 on:
   push:
     branches: [main, 'claude/**']
+    paths:
+      - cloudflared.version
+      - gradle.properties
+      - tools/build_cloudflared.sh
+      - tools/test_cloudflared_tunnel.sh
+      - .github/workflows/cloudflared.yml
+      - .github/workflows/cloudflared-build.yml
   pull_request:
+    paths:
+      - cloudflared.version
+      - gradle.properties
+      - tools/build_cloudflared.sh
+      - tools/test_cloudflared_tunnel.sh
+      - .github/workflows/cloudflared.yml
+      - .github/workflows/cloudflared-build.yml
   workflow_dispatch:
 
 permissions:
@@ -15,41 +29,7 @@ permissions:
 
 jobs:
   build:
-    name: Build (${{ matrix.abi }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        abi: [arm64-v8a, x86_64]
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Fetch cloudflared source
-        run: |
-          version=$(cat cloudflared.version)
-          git clone --depth 1 --branch "$version" https://github.com/cloudflare/cloudflared.git build/cloudflared-src
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: build/cloudflared-src/go.mod
-          cache: false
-
-      - name: Build
-        run: tools/build_cloudflared.sh "${{ matrix.abi }}" build/cloudflared-src "build/out/${{ matrix.abi }}"
-
-      - name: Check the binary
-        run: |
-          f="build/out/${{ matrix.abi }}/libcloudflared.so"
-          file "$f"
-          ls -l "$f"
-          # Android's dynamic linker, not glibc's, or it won't start on a phone.
-          readelf -l "$f" | grep -q '/system/bin/linker64' || { echo "not linked for Android"; exit 1; }
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: libcloudflared-${{ matrix.abi }}
-          path: build/out/${{ matrix.abi }}/libcloudflared.so
-          if-no-files-found: error
+    uses: ./.github/workflows/cloudflared-build.yml
 
   emulator:
     name: Tunnel test (Android API ${{ matrix.api }})

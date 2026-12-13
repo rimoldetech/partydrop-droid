@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Installs a test APK in a running emulator, starts the server through the
+# test-only DebugControlActivity, and checks that copyparty serves a file,
+# takes an upload, keeps its database in the app's own storage, and stops
+# cleanly. Then a second run with the tunnel on, which only warns on failure
+# since Cloudflare rate-limits quick tunnels from CI.
+#
+# Usage: tools/test_app_smoke.sh APK
+set -euo pipefail
+export LC_ALL=C
+
+pkg=tech.rimolde.partydrop.test
+control="$pkg/tech.rimolde.partydrop.DebugControlActivity"
+port=3923
+share=/storage/emulated/0/pdtest
+start_wait=300
+
+die() {
+	printf 'FAIL: %s\n' "$1" >&2
+	dump_log
+	exit 1
+}
+
+missing=""
+for c in adb curl python3; do
+	command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
+done
+if [ -n "$missing" ]; then
+	printf 'missing commands:%s\n' "$missing" >&2
+	exit 1
+fi
+
+if [ $# -ne 1 ] || [ ! -f "$1" ]; then
+	printf 'usage: %s APK\n' "$0" >&2
+	exit 1
+fi
+apk=$1
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/pdsmoke.XXXXXX")
+cleanup() {
+	set +e
+	adb forward --remove "tcp:$port" >/dev/null 2>&1
+	rm -rf -- "$work"
+}
+trap cleanup EXIT
+
+dump_log() {
+	set +e
+	printf '\n----- server.log -----\n'
+	adb shell run-as "$pkg" cat files/pdd/server.log
+	printf '\n----- state.json -----\n'
+	adb shell run-as "$pkg" cat files/pdd/state.json
+	printf '\n----- logcat (app) -----\n'
+	adb logcat -d -t 400 | grep -iE 'partydrop|chaquopy|python|AndroidRuntime' | tail -n 150
+	set -e
+}
+
+# Prints one field of the server's state file, or nothing.
+state_field() {
+	adb shell run-as "$pkg" cat files/pdd/state.json 2>/dev/null |
+		python3 -c 'import json,sys
+try:
+    v = json.load(sys.stdin).get(sys.argv[1])
+except Exception:
+    v = None
+print("" if v is None else v)' "$1"
+}
+
+# Waits until the state's phase is $1 (or STOPPED, which ends the wait early).
+wait_phase() {
+	want=$1
+	limit=$2
+	i=0
+	while [ "$i" -lt "$limit" ]; do
+		phase=$(state_field phase)
+		if [ "$phase" = "$want" ]; then
+			return 0
+		fi
+		if [ "$phase" = STOPPED ] && [ "$want" != STOPPED ] && [ "$i" -gt 5 ]; then
+			printf 'server stopped: %s\n' "$(state_field message)"
+			return 1
+		fi
+		sleep 2
+		i=$((i + 2))
+	done
+	return 1
+}
+
+server_pid() {
+	adb shell pidof "$pkg:server" 2>/dev/null | tr -d '\r' || true
+}
+
+start_server() {
+	adb shell am start -n "$control" --es action start --es folder "$share" --ei port "$port" "$@" >/dev/null
+}
+
+stop_server() {
+	adb shell am start -n "$control" --es action stop >/dev/null
+	wait_phase STOPPED 60 || die "server did not report STOPPED"
+	i=0
+	while [ -n "$(server_pid)" ]; do
+		[ "$i" -lt 30 ] || die "server process still running after stop"
+		sleep 1
+		i=$((i + 1))
+	done
+}
+
+printf '== install %s\n' "$apk"
+adb install -r -g "$apk"
+# All files access is a special permission; -g doesn't cover it.
+adb shell appops set --uid "$pkg" MANAGE_EXTERNAL_STORAGE allow
+adb shell dumpsys deviceidle whitelist "+$pkg" >/dev/null || true
+
+printf '== shared folder\n'
+token="partydrop-smoke-$(date +%s)-$$"
+printf '%s\n' "$token" >"$work/hello.txt"
+adb shell mkdir -p "$share"
+adb push "$work/hello.txt" "$share/hello.txt" >/dev/null
+
+printf '== start (first start downloads copyparty and unpacks Python)\n'
+started=$(date +%s)
+start_server
+wait_phase RUNNING "$start_wait" || die "server did not reach RUNNING within ${start_wait}s"
+printf 'running after %ss\n' "$(($(date +%s) - started))"
+
+user=$(state_field user)
+pass=$(state_field password)
+printf 'login: %s / (%s characters)\n' "$user" "${#pass}"
+[ -n "$user" ] && [ -n "$pass" ] || die "no login in the state file"
+printf 'lan urls: %s\n' "$(state_field lanUrls)"
+printf 'python: %s\n' "$(state_field pythonVersion)"
+
+adb forward "tcp:$port" "tcp:$port" >/dev/null
+base="http://127.0.0.1:$port"
+
+printf '== no login, no file\n'
+code=$(curl -s -o /dev/null -w '%{http_code}' "$base/hello.txt" || true)
+printf 'status without login: %s\n' "$code"
+[ "$code" != 200 ] || die "served a file without a login"
+
+printf '== download\n'
+got=$(curl -fsS -u "$user:$pass" "$base/hello.txt") || die "download with the login failed"
+[ "$got" = "$token" ] || die "downloaded '$got', wanted '$token'"
+printf 'ok\n'
+
+printf '== upload\n'
+printf 'uploaded %s\n' "$token" >"$work/up.txt"
+curl -fsS -u "$user:$pass" -T "$work/up.txt" "$base/up.txt" >/dev/null || die "upload failed"
+on_disk=$(adb shell cat "$share/up.txt" | tr -d '\r')
+[ "$on_disk" = "uploaded $token" ] || die "uploaded file not in the shared folder (got '$on_disk')"
+printf 'ok\n'
+
+printf '== database stays in the app, not the shared folder\n'
+adb shell run-as "$pkg" ls files/pdd/hist >/dev/null 2>&1 || die "no files/pdd/hist"
+if adb shell ls "$share/.hist" >/dev/null 2>&1; then
+	die "copyparty wrote .hist into the shared folder"
+fi
+printf 'ok\n'
+
+printf '== stop\n'
+stop_server
+if curl -s -o /dev/null -m 5 "$base/" 2>/dev/null; then
+	die "port $port still answers after stop"
+fi
+printf 'ok\n'
+
+printf '== restart with the same login, offline\n'
+start_server --ez reuseLogin true --ez offline true
+wait_phase RUNNING 120 || die "second start did not reach RUNNING"
+[ "$(state_field user)" = "$user" ] || die "login was not reused"
+curl -fsS -u "$user:$pass" "$base/hello.txt" >/dev/null || die "download on the second run failed"
+stop_server
+printf 'ok\n'
+
+printf '== tunnel (warning only)\n'
+start_server --ez tunnel true --ez offline true
+if wait_phase RUNNING 120; then
+	url=$(state_field tunnelUrl)
+	if [ -n "$url" ]; then
+		printf 'tunnel: %s\n' "$url"
+		ok=0
+		i=0
+		while [ "$i" -lt 20 ]; do
+			if body=$(curl -fsS -m 15 -u "$user:$pass" "$url/hello.txt" 2>/dev/null) && [ "$body" = "$token" ]; then
+				ok=1
+				break
+			fi
+			sleep 3
+			i=$((i + 1))
+		done
+		if [ "$ok" -eq 1 ]; then
+			printf 'file came back through the tunnel\n'
+		else
+			printf '::warning::tunnel came up but the file did not come back through it\n'
+		fi
+	else
+		printf '::warning::no tunnel: %s\n' "$(state_field tunnelProblem)"
+		adb shell run-as "$pkg" cat files/pdd/server.log | grep 'cloudflared' | tail -n 30 || true
+	fi
+	stop_server
+else
+	printf '::warning::server with the tunnel did not reach RUNNING\n'
+	dump_log
+fi
+
+printf '\nPASS\n'

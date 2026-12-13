@@ -1,0 +1,56 @@
+# Builds cloudflared for Android (arm64-v8a and x86_64) from Cloudflare's
+# unmodified source at the tag in cloudflared.version, and uploads each as the
+# artifact libcloudflared-<abi>. Called by the app build and the tunnel test.
+# Cached by version and build script, so it only really builds when either changes.
+name: cloudflared build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: cloudflared (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: build/out/${{ matrix.abi }}/libcloudflared.so
+          key: cloudflared-${{ matrix.abi }}-${{ hashFiles('cloudflared.version', 'tools/build_cloudflared.sh', 'gradle.properties') }}
+
+      - name: Fetch cloudflared source
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch "$(cat cloudflared.version)" https://github.com/cloudflare/cloudflared.git build/cloudflared-src
+
+      - uses: actions/setup-go@v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          go-version-file: build/cloudflared-src/go.mod
+          cache: false
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/build_cloudflared.sh "${{ matrix.abi }}" build/cloudflared-src "build/out/${{ matrix.abi }}"
+
+      - name: Check the binary
+        run: |
+          f="build/out/${{ matrix.abi }}/libcloudflared.so"
+          file "$f"
+          ls -l "$f"
+          # Android's dynamic linker, not glibc's, or it won't start on a phone.
+          readelf -l "$f" | grep -q '/system/bin/linker64' || { echo "not linked for Android"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libcloudflared-${{ matrix.abi }}
+          path: build/out/${{ matrix.abi }}/libcloudflared.so
+          if-no-files-found: error

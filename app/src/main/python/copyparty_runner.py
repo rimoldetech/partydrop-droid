@@ -1,0 +1,76 @@
+"""Runs the downloaded copyparty-sfx.py inside the app's Python.
+
+The sfx unpacks copyparty and runs it in this same process (it only starts a
+second one when given -jN, which the app never passes). copyparty installs
+signal handlers, which Python only allows on its main thread, so the app calls
+run() from the thread that started Python.
+"""
+
+import io
+import os
+import runpy
+import signal
+import sys
+import traceback
+
+
+class _Lines(io.TextIOBase):
+    """stdout/stderr that go to the log file, line by line."""
+
+    def __init__(self, f):
+        self._f = f
+
+    def writable(self):
+        return True
+
+    def write(self, s):
+        self._f.write(s)
+        self._f.flush()
+        return len(s)
+
+    def flush(self):
+        self._f.flush()
+
+    def isatty(self):
+        return False
+
+
+def run(sfx, argv, env, log_path, cwd):
+    """Runs copyparty until it stops and returns its exit code.
+
+    argv and env are flat lists of strings; env alternates names and values.
+    cwd is where the config's relative paths (./hist, ./db) point.
+    """
+    os.chdir(str(cwd))
+    for i in range(0, len(env) - 1, 2):
+        os.environ[str(env[i])] = str(env[i + 1])
+
+    log = open(str(log_path), "a", buffering=1, encoding="utf-8", errors="replace")
+    sys.stdout = sys.stderr = _Lines(log)
+    sys.stdin = io.StringIO("")
+    sys.argv = [str(sfx)] + [str(a) for a in argv]
+    try:
+        runpy.run_path(str(sfx), run_name="__main__")
+        return 0
+    except SystemExit as ex:
+        code = ex.code
+        if code is None:
+            return 0
+        if isinstance(code, int):
+            return code
+        print(code)
+        return 1
+    except BaseException:
+        traceback.print_exc()
+        return 1
+    finally:
+        log.flush()
+
+
+def stop():
+    """Asks copyparty to shut down, the same as Ctrl+C in a terminal."""
+    os.kill(os.getpid(), signal.SIGINT)
+
+
+def python_version():
+    return sys.version.split()[0]
