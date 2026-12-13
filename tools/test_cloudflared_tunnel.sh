@@ -67,6 +67,15 @@ adb shell "rm -rf $dir && mkdir -p $dir" >/dev/null
 adb push "$bin" "$dir/cloudflared" >/dev/null
 adb shell "chmod 755 $dir/cloudflared && echo 'no-autoupdate: true' > $dir/cloudflared.yml"
 
+# Right after boot the emulator's network can take a while to answer.
+printf '== Waiting for DNS on the emulator\n'
+i=0
+until adb shell "ping -c 1 -W 1 api.trycloudflare.com" 2>&1 | grep -q '^PING'; do
+    i=$((i + 1))
+    [ "$i" -lt 60 ] || die "the emulator can't resolve api.trycloudflare.com after a minute"
+    sleep 1
+done
+
 printf '== cloudflared --version on the emulator\n'
 adb shell "$dir/cloudflared --version" || die "cloudflared doesn't run on the emulator"
 
@@ -85,19 +94,25 @@ while :; do
     while [ "$i" -lt 90 ]; do
         sleep 1
         i=$((i + 1))
-        if grep -q 'on \[::1\]:53\|on 127\.0\.0\.1:53' "$log"; then
-            result=dns-failed
+        if [ -z "$url" ]; then
+            url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$log" | head -n 1 || true)
+        fi
+        if [ -n "$url" ] && grep -q 'Registered tunnel connection' "$log"; then
+            result=registered
             break
         fi
         if grep -q 'status 429\|quick tunnel provisioning failed\|Too Many Requests' "$log"; then
             result=refused
             break
         fi
-        if [ -z "$url" ]; then
-            url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$log" | head -n 1 || true)
-        fi
-        if [ -n "$url" ] && grep -q 'Registered tunnel connection' "$log"; then
-            result=registered
+        # The first lookup, api.trycloudflare.com, is the one that shows
+        # which resolver the build uses.
+        if grep -q 'failed to request quick Tunnel' "$log"; then
+            if grep -q 'api\.trycloudflare\.com on \(\[::1\]\|127\.0\.0\.1\):53' "$log"; then
+                result=dns-failed
+            else
+                result=request-failed
+            fi
             break
         fi
     done
@@ -128,12 +143,20 @@ fi
 case $result in
     registered) ;;
     dns-failed) die "DNS lookups went to localhost: this build can't resolve names on Android" ;;
+    request-failed) die "the quick tunnel request failed (see the output above)" ;;
     refused)
         printf '::warning::Cloudflare refused the quick tunnel (rate limit). DNS worked, since it reached Cloudflare.\n'
         exit 2
         ;;
     *) die "no registered tunnel after 90 seconds" ;;
 esac
+
+if grep -q 'on \[::1\]:53\|on 127\.0\.0\.1:53' "$log"; then
+    # SRV and TXT lookups always use Go's own resolver, which reads the
+    # missing /etc/resolv.conf. cloudflared then finds its servers with
+    # DNS-over-TLS to 1.1.1.1 instead, which needs port 853 to be open.
+    printf '::notice::Edge discovery fell back to DNS-over-TLS (port 853): SRV lookups cannot use Android'"'"'s resolver.\n'
+fi
 
 printf '== Fetching %s/token.txt through the tunnel\n' "$url"
 # A new trycloudflare.com name can take a little while to resolve everywhere.
