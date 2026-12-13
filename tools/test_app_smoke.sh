@@ -50,10 +50,20 @@ dump_log() {
 	adb shell run-as "$pkg" cat files/pdd/server.log
 	printf '\n----- state.json -----\n'
 	adb shell run-as "$pkg" cat files/pdd/state.json
-	printf '\n----- server process -----\n'
-	printf 'pid: %s\n' "$(server_pid)"
+	printf '\n----- processes -----\n'
+	adb shell ps -A -o PID,PPID,PGID,S,NAME | grep -E 'PID|partydrop|cloudflared'
+	pid=$(server_pid)
+	if [ -n "$pid" ]; then
+		printf '\n----- server process %s -----\n' "$pid"
+		if adb root >/dev/null 2>&1; then
+			sleep 3
+			adb wait-for-device
+			adb push "$(dirname -- "$0")/device_proc_dump.sh" /data/local/tmp/pd-dump.sh >/dev/null
+			adb shell sh /data/local/tmp/pd-dump.sh "$pid"
+		fi
+	fi
 	printf '\n----- logcat -----\n'
-	adb logcat -d -t 3000 | grep -E 'partydrop|python|AndroidRuntime|DEBUG|libc|ActivityManager.*(Process|Killing)|Fatal signal' | tail -n 150
+	adb logcat -d -b all | grep -E "partydrop|cloudflared|AndroidRuntime|Fatal signal|am_proc_died|am_kill|${pid:-NOPID}" | tail -n 200
 	set -e
 }
 
@@ -89,7 +99,7 @@ wait_phase() {
 }
 
 server_pid() {
-	adb shell pidof "$pkg:server" 2>/dev/null | tr -d '\r' || true
+	adb shell ps -A -o PID,NAME 2>/dev/null | tr -d '\r' | awk -v n="$pkg:server" '$2 == n { print $1 }'
 }
 
 start_server() {
