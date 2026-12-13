@@ -1,0 +1,141 @@
+# Builds the app's test APKs (arm64-v8a and x86_64), runs the unit tests and
+# Android Lint, then starts the x86_64 build in an emulator and checks that
+# copyparty serves and accepts files. The APKs are this run's artifacts.
+name: app
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cloudflared:
+    uses: ./.github/workflows/cloudflared-build.yml
+
+  build:
+    name: Build and unit tests
+    needs: cloudflared
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libcloudflared-arm64-v8a
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libcloudflared-x86_64
+          path: app/src/main/jniLibs/x86_64
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Chaquopy uses a Python of the same version as the app's to install
+      # pip packages and compile Python at build time.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # One retry: the plugin repositories sometimes fail a lookup. A real
+      # test failure fails both tries.
+      - name: Unit tests
+        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 30; ./gradlew --no-daemon :app:testArm64DebugUnitTest; }
+
+      - name: Build the test APKs
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      # The Release workflow's build and checks, signed with the test key, so a
+      # broken release path shows up here and not on release day. The APKs
+      # aren't kept. The last check must refuse them for using the test key.
+      - name: Release build rehearsal
+        env:
+          PARTYDROP_KEYSTORE: ${{ github.workspace }}/app/test-signing.jks
+          PARTYDROP_KEYSTORE_PASSWORD: partydrop-test
+          PARTYDROP_KEY_ALIAS: test
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease
+          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
+          for apk in app/build/outputs/apk/*/release/*.apk; do
+            tools/check_release_apk.sh "$apk" "$version" allow-test-key
+          done
+          if tools/check_release_apk.sh app/build/outputs/apk/arm64/release/app-arm64-release.apk "$version"; then
+            echo "::error::check_release_apk.sh accepted an APK signed with the test key"
+            exit 1
+          fi
+
+      - name: Android Lint
+        run: ./gradlew --no-daemon :app:lintArm64Debug
+
+      - name: Name the APKs
+        run: |
+          mkdir -p build/apk
+          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
+          cp app/build/outputs/apk/arm64/debug/app-arm64-debug.apk "build/apk/partydrop-test-$version-arm64-v8a.apk"
+          cp app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk "build/apk/partydrop-test-$version-x86_64.apk"
+          ls -l build/apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: partydrop-test-arm64-v8a
+          path: build/apk/*-arm64-v8a.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: partydrop-test-x86_64
+          path: build/apk/*-x86_64.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore
+
+  emulator:
+    name: Smoke test (Android API ${{ matrix.api }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: partydrop-test-x86_64
+          path: build/apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start the app's server and use it
+        uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          # Only for fetching copyparty on the runner if GitHub rate-limits the app.
+          GH_TOKEN: ${{ github.token }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: tools/test_app_smoke.sh build/apk/*-x86_64.apk

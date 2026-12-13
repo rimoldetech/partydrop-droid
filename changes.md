@@ -1,5 +1,40 @@
 # Changes
 
+2026.12.13 - 1.0.0-rc1, release workflow
+
+* Version 1.0.0, starting with release candidates
+* Release workflow, run by hand on a tag after its GitHub release is published. It checks the tag matches `gradle.properties`, builds both APKs with the release key from the `release` environment (which needs an approval), checks them, attests their build provenance, and attaches them to the release with `gh release upload --clobber`
+* The release key reaches the build only through environment variables the Release workflow sets. Without them a release build is unsigned; it is never signed with the test key
+* `tools/check_release_apk.sh`: each release APK must be `tech.rimolde.partydrop` at the tag's version, verify, and not be signed with the test key. It prints the certificate's SHA-256 to the run summary
+* The app workflow rehearses the release build on every push, signed with the test key, and makes sure the check refuses that key
+* README: installing from Releases, verifying the attestation, setting up the signing key, and making a release
+
+Reasons for changes: the app is ready for its first release candidate.
+
+2026.12.13 - Fixes from the first round of phone testing
+
+* A stop no longer claims copyparty has a security advisory: only copyparty's exit code 112 means one, the same as the scripts. The advisory cache file copyparty keeps after every check was being read as an advisory. "Read the advisory" opens copyparty's advisories page.
+* The app has its own folder picker in place of Android's, which refused the top of storage, Download and SD card tops. It lists storage roots, has New folder, and shows why a folder can't be shared.
+* New log lines for "Tunnel up" and "Ready" when copyparty answers
+* The Tunnel / This network switch fills the card's width and keeps each label on one line
+* The Log shows copyparty's colours, adjusted to read well in light and dark themes. The app's own lines use the scripts' colours: info cyan, success green, "Warning:" yellow, "Error:" red. cloudflared's ERR and WRN are red and yellow. Other terminal codes (`[A` and the like) are stripped; Copy all and Share give plain text.
+
+Reasons for changes: bugs and rough edges found testing 0.1.0 on a phone.
+
+2026.12.12 - First app build (0.1.0, test builds only)
+
+* Kotlin + Jetpack Compose app, Android 11 and newer, arm64-v8a and x86_64
+* copyparty runs in Python (Chaquopy 17.2, Python 3.13) inside a foreground service in its own process; copyparty is downloaded from its releases and checked against GitHub's sha256 digest
+* cloudflared from this repo's Android build is bundled as `libcloudflared.so`; the tunnel is optional and the server carries on without it if it fails
+* Home (start, stop, links, QR, login), Log (live), Settings (every script flag, theme, Material You, update downloads), Custom copyparty settings, About (versions, credits, trademarks)
+* Same config, login format, security advisory check and update rules as the partydrop scripts; everything the app writes stays in its private storage
+* Test builds are `tech.rimolde.partydrop.test`, signed with a throwaway key in `app/test-signing.jks`
+* "app" workflow: unit tests, lint, test APKs as artifacts, and an emulator smoke test on Android 11 and 15 that downloads, uploads, restarts and tries a tunnel
+* cloudflared build moved into a reusable workflow, cached by version
+* Stopping sends copyparty's Ctrl+C to its own thread and closes the tunnel first; a crash on any thread is written to the Log before the server goes
+
+Reasons for changes: first build of the app for hands-on testing.
+
 2026.12.12 - cloudflared build test
 
 * `tools/build_cloudflared.sh` builds cloudflared for Android (arm64-v8a, x86_64) from Cloudflare's source with their Makefile, `TARGET_OS=android`, the NDK's compiler and cgo, stripped of debug symbols
