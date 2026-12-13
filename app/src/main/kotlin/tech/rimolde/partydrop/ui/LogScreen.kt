@@ -27,6 +27,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import tech.rimolde.partydrop.Constants
+import tech.rimolde.partydrop.core.AnsiSpan
+import tech.rimolde.partydrop.core.AnsiText
+import tech.rimolde.partydrop.core.LogHighlights
 import tech.rimolde.partydrop.storage.LogFile
 
 /**
@@ -36,6 +39,8 @@ import tech.rimolde.partydrop.storage.LogFile
 @Composable
 fun LogScreen(log: LogFile, copyText: (String) -> Unit, share: (String) -> Unit) {
     var lines by remember { mutableStateOf(emptyList<String>()) }
+    var styled by remember { mutableStateOf(emptyList<List<AnsiSpan>>()) }
+    val colors = LogColors.forTheme()
     val list = rememberLazyListState()
 
     LaunchedEffect(log) {
@@ -43,6 +48,7 @@ fun LogScreen(log: LogFile, copyText: (String) -> Unit, share: (String) -> Unit)
             val fresh = withContext(Dispatchers.IO) { log.tail(Constants.LOG_LINES_SHOWN) }
             if (fresh != lines) {
                 val atBottom = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= lines.size - 2 } ?: true
+                styled = withContext(Dispatchers.Default) { LogHighlights.spans(fresh) }
                 lines = fresh
                 if (atBottom && fresh.isNotEmpty()) list.scrollToItem(fresh.lastIndex)
             }
@@ -52,8 +58,9 @@ fun LogScreen(log: LogFile, copyText: (String) -> Unit, share: (String) -> Unit)
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            FilledTonalButton(onClick = { copyText(log.readAll()) }) { Text("Copy all") }
-            FilledTonalButton(onClick = { share(log.readAll()) }) { Text("Share") }
+            // Plain text out: colour codes mean nothing in a paste.
+            FilledTonalButton(onClick = { copyText(AnsiText.strip(log.readAll())) }) { Text("Copy all") }
+            FilledTonalButton(onClick = { share(AnsiText.strip(log.readAll())) }) { Text("Share") }
         }
         if (lines.isEmpty()) {
             Text("Nothing yet. The log fills in when the server starts.", style = MaterialTheme.typography.bodyMedium)
@@ -61,8 +68,9 @@ fun LogScreen(log: LogFile, copyText: (String) -> Unit, share: (String) -> Unit)
         }
         SelectionContainer(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(state = list) {
-                itemsIndexed(lines) { _, line ->
-                    Text(line, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
+                itemsIndexed(styled) { _, spans ->
+                    val text = remember(spans, colors) { colors.line(spans) }
+                    Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
                 }
             }
         }

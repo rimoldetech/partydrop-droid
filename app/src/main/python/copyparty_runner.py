@@ -16,14 +16,21 @@ import threading
 import traceback
 
 
-# Terminal control codes: colors, cursor moves, window titles. The Log
-# screen isn't a terminal, so they'd show up as junk like "[A" or "[0m".
+# Terminal control codes other than colours: cursor moves, line clears,
+# window titles. The Log screen isn't a terminal, so they'd show up as junk
+# like "[A". Colour codes ("ESC [ ... m") stay; the Log screen draws them.
 _ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
+_COLOUR = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _keep_colours(m):
+    code = m.group(0)
+    return code if _COLOUR.fullmatch(code) else ""
 
 
 def clean(text):
-    """text without terminal control codes or carriage returns."""
-    return _ESCAPES.sub("", text).replace("\r", "")
+    """text without carriage returns or non-colour terminal control codes."""
+    return _ESCAPES.sub(_keep_colours, text).replace("\r", "")
 
 
 class _Lines(io.TextIOBase):

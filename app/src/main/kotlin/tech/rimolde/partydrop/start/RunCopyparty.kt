@@ -31,8 +31,6 @@ class RunCopyparty(private val context: Context, private val files: AppFiles) {
             "TEMP", files.tmp.path,
             "TMP", files.tmp.path,
             "PRTY_XD", files.sfxUnpack.path,
-            // Plain text: the Log screen isn't a terminal.
-            "NO_COLOR", "1",
         )
         val argv = listOf("-c", files.config.path)
         return module().callAttr(
