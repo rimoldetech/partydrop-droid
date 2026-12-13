@@ -1,0 +1,55 @@
+# Temporary: prints the newest versions of the build tooling and generates the
+# Gradle wrapper. Removed again before the app branch is merged.
+name: probe
+on:
+  push:
+    branches: ['claude/app-first-build']
+    paths: ['.github/workflows/probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Newest versions
+        run: |
+          latest() { # repo group artifact
+            curl -fsSL "$1/$(printf '%s' "$2" | tr . /)/$3/maven-metadata.xml" \
+              | grep -o '<version>[^<]*</version>' | sed 's/<[^>]*>//g' \
+              | grep -v -i 'alpha\|beta\|rc\|dev' | sort -V | tail -n 4 | tr '\n' ' '
+            echo
+          }
+          g=https://dl.google.com/dl/android/maven2
+          c=https://repo1.maven.org/maven2
+          echo "AGP: $(latest $g com.android.tools.build gradle)"
+          echo "compose-bom: $(latest $g androidx.compose compose-bom)"
+          echo "activity-compose: $(latest $g androidx.activity activity-compose)"
+          echo "core-ktx: $(latest $g androidx.core core-ktx)"
+          echo "lifecycle-runtime-compose: $(latest $g androidx.lifecycle lifecycle-runtime-compose)"
+          echo "material-icons-extended: $(latest $g androidx.compose.material material-icons-extended)"
+          echo "chaquopy gradle: $(latest $c com.chaquo.python gradle)"
+          echo "kotlin gradle plugin: $(latest $c org.jetbrains.kotlin kotlin-gradle-plugin)"
+          echo "zxing core: $(latest $c com.google.zxing core)"
+          echo "junit: $(latest $c junit junit)"
+          echo "kotlinx-coroutines: $(latest $c org.jetbrains.kotlinx kotlinx-coroutines-android)"
+          echo "gradle: $(curl -fsSL https://services.gradle.org/versions/current | grep -o '"version" *: *"[^"]*"')"
+          echo "NDKs on runner: $(ls "$ANDROID_HOME/ndk" | tr '\n' ' ')"
+          echo "platforms on runner: $(ls "$ANDROID_HOME/platforms" | tr '\n' ' ')"
+          echo "build-tools on runner: $(ls "$ANDROID_HOME/build-tools" | tr '\n' ' ')"
+          java -version 2>&1 | head -1
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: current
+      - name: Generate the Gradle wrapper
+        run: |
+          mkdir w && cd w && touch settings.gradle.kts
+          gradle wrapper --gradle-version "$(curl -fsSL https://services.gradle.org/versions/current | grep -o '"version" *: *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/')" --distribution-type bin
+          ls -la . gradle/wrapper
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gradle-wrapper
+          path: |
+            w/gradlew
+            w/gradlew.bat
+            w/gradle/wrapper/
