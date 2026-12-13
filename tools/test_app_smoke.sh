@@ -154,8 +154,8 @@ started=$(date +%s)
 start_server
 if ! wait_phase RUNNING "$start_wait"; then
 	case $(state_field message) in
-	*rate-limit*)
-		printf '::warning::GitHub rate-limited the app on this runner, so the copyparty download went untested; seeding it and starting offline\n'
+	"Could not download copyparty"*)
+		printf '::warning::The app could not reach GitHub from this emulator (%s), so the copyparty download went untested; seeding it and starting offline\n' "$(state_field message)"
 		seed_copyparty
 		started=$(date +%s)
 		start_server --ez offline true
