@@ -22,7 +22,13 @@ fun versionCodeOf(name: String): Int {
 
 android {
     namespace = "tech.rimolde.partydrop"
-    compileSdk = 37
+    // Current Compose needs the 37.1 platform to compile against. This only
+    // decides which APIs the code can see; targetSdk sets phone behavior.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "tech.rimolde.partydrop"
