@@ -1,5 +1,13 @@
 # Changes
 
+2026.12.13 - Build fix for the Release workflow
+
+* The Release workflow reads the Gradle cache that builds on main wrote (never writing it), so it rarely needs to look anything up
+* When the first Gradle step fails, the retry waits 60 seconds and asks the repositories again with `--refresh-dependencies`; before, it reused Gradle's remembered "not found"
+* Google's Maven repository is only asked about `com.android`, `com.google` and `androidx` packages
+
+Reasons for changes: the first v1.0.0-rc1 Release run failed when Maven Central briefly answered "not found" for the Kotlin Compose plugin, and the retry repeated that answer.
+
 2026.12.13 - 1.0.0-rc1, release workflow
 
 * Version 1.0.0, starting with release candidates

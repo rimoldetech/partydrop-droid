@@ -83,9 +83,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          # A release builds from scratch rather than trusting a cache that
-          # branch builds wrote.
-          cache-disabled: true
+          # Reads the cache that builds on main wrote, so the build tools are
+          # usually there already and nothing has to be looked up. Never
+          # writes it, and never reads what branch builds wrote.
+          cache-read-only: true
 
       - name: Unpack the signing key
         env:
@@ -97,8 +98,10 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.jks"
 
+      # Maven Central's download network now and then says "not found" for a
+      # file it has. Gradle remembers that answer, so the retry has to ask again.
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testArm64ReleaseUnitTest || { sleep 30; ./gradlew --no-daemon :app:testArm64ReleaseUnitTest; }
+        run: ./gradlew --no-daemon :app:testArm64ReleaseUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64ReleaseUnitTest; }
 
       - name: Build the release APKs
         env:
