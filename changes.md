@@ -4,8 +4,9 @@
 
 * A stop no longer claims copyparty has a security advisory: only copyparty's exit code 112 means one, the same as the scripts. The advisory cache file copyparty keeps after every check was being read as an advisory. "Read the advisory" opens copyparty's advisories page.
 * The app has its own folder picker in place of Android's, which refused the top of storage, Download and SD card tops. It lists storage roots, has New folder, and shows why a folder can't be shared.
+* New log lines for "Tunnel up" and "Ready" when copyparty answers
 * The Tunnel / This network switch fills the card's width and keeps each label on one line
-* The Log shows copyparty's colours, adjusted to read well in light and dark themes, with the app's own lines in the accent colour and cloudflared's ERR and WRN in red and yellow. Other terminal codes (`[A` and the like) are stripped; Copy all and Share give plain text.
+* The Log shows copyparty's colours, adjusted to read well in light and dark themes. The app's own lines use the scripts' colours: info cyan, success green, "Warning:" yellow, "Error:" red. cloudflared's ERR and WRN are red and yellow. Other terminal codes (`[A` and the like) are stripped; Copy all and Share give plain text.
 
 Reasons for changes: bugs and rough edges found testing 0.1.0 on a phone.
 

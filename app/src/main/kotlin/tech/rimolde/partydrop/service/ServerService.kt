@@ -44,7 +44,7 @@ class ServerService : Service() {
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             try {
                 val files = AppFiles(this)
-                LogFile(files.log).app("Crashed in ${thread.name}: ${e.stackTraceToString()}")
+                LogFile(files.log).error("Crashed in ${thread.name}: ${e.stackTraceToString()}")
                 val s = ServerState.read(files.serverState)
                 ServerState.write(
                     files.serverState,
@@ -122,7 +122,7 @@ class ServerService : Service() {
         Thread({
             Thread.sleep(Constants.STOP_WAIT_SECONDS * 1000L)
             LogFile(AppFiles(this).log)
-                .app("copyparty didn't stop within ${Constants.STOP_WAIT_SECONDS} seconds; ending it.")
+                .warn("copyparty didn't stop within ${Constants.STOP_WAIT_SECONDS} seconds; ending it.")
             finish()
         }, "stop-backstop").apply { isDaemon = true }.start()
     }

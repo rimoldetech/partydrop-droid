@@ -1,13 +1,11 @@
 package tech.rimolde.partydrop.core
 
 /**
- * Colours for a whole log. copyparty colours its own lines; the app's lines
- * and cloudflared's (which only colours its output in a terminal) get colours
- * here: the app's prefix in the accent colour, cloudflared's ERR red and WRN
- * yellow.
+ * Colours for a whole log. copyparty's lines and the app's own carry their
+ * colour codes. cloudflared only colours its output in a terminal, so its
+ * lines get colours here: ERR red, WRN yellow, the rest of the prefix dimmed.
  */
 object LogHighlights {
-    private val APP_LINE = Regex("""^(\d\d:\d\d:\d\d partydrop:)(.*)$""")
     private val CLOUDFLARED_LEVEL = Regex("""^(cloudflared: \S+ )(ERR|WRN|INF|DBG)( .*)?$""")
 
     private val dim = AnsiStyle(dim = true)
@@ -26,12 +24,6 @@ object LogHighlights {
     }
 
     private fun ownColours(line: String): List<AnsiSpan> {
-        APP_LINE.matchEntire(line)?.let { m ->
-            return listOf(
-                AnsiSpan(m.groupValues[1], AnsiStyle(fg = TermColor.Accent, bold = true)),
-                AnsiSpan(m.groupValues[2], AnsiStyle()),
-            )
-        }
         CLOUDFLARED_LEVEL.matchEntire(line)?.let { m ->
             val level = when (m.groupValues[2]) {
                 "ERR" -> AnsiStyle(fg = TermColor.Indexed(1), bold = true)

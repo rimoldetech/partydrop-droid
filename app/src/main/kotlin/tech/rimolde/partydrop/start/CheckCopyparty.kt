@@ -14,22 +14,22 @@ class CheckCopyparty(private val files: AppFiles, private val log: LogFile) {
     fun run(offline: Boolean): String? {
         val have = files.sfx.isFile
         if (offline) {
-            log.app("Offline: not checking for a newer copyparty.")
+            log.info("Offline: not checking for a newer copyparty.")
             return if (have) null else "copyparty isn't downloaded yet. Turn Offline off for the first start."
         }
         val latest = try {
             GitHub.latestRelease(Constants.COPYPARTY_REPO)
         } catch (e: Exception) {
-            log.app("Could not check for a newer copyparty: ${e.message}")
+            log.warn("Could not check for a newer copyparty: ${e.message}")
             return if (have) null else "Could not download copyparty: ${e.message}"
         }
         if (!ReleaseCheck.copypartyNeedsDownload(files.copypartyTag(), have, latest)) {
-            log.app("copyparty ${latest.tag} is up to date.")
+            log.info("copyparty ${latest.tag} is up to date.")
             return null
         }
         val asset = latest.asset(Constants.COPYPARTY_ASSET)
             ?: return problem(have, "copyparty ${latest.tag} has no ${Constants.COPYPARTY_ASSET}.")
-        log.app("Downloading copyparty ${latest.tag}...")
+        log.info("Downloading copyparty ${latest.tag}...")
         val tmp = File(files.pdd, Constants.SFX_FILE + ".new")
         try {
             GitHub.download(asset.url, tmp)
@@ -46,15 +46,15 @@ class CheckCopyparty(private val files: AppFiles, private val log: LogFile) {
             return problem(have, "Could not save copyparty.")
         }
         files.setCopypartyTag(latest.tag)
-        log.app("copyparty ${latest.tag} downloaded and checked.")
+        log.ok("copyparty ${latest.tag} downloaded and checked.")
         return null
     }
 
     /** With an older copyparty on hand, a failed update is a warning, not a stop. */
     private fun problem(have: Boolean, why: String): String? {
-        log.app(why)
         return if (have) {
-            log.app("Carrying on with the copyparty already downloaded.")
+            log.warn(why)
+            log.info("Carrying on with the copyparty already downloaded.")
             null
         } else {
             why

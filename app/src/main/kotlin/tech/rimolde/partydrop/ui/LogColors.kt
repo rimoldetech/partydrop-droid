@@ -14,7 +14,7 @@ import tech.rimolde.partydrop.core.AnsiSpan
 import tech.rimolde.partydrop.core.TermColor
 
 /** Turns terminal colours into on-screen ones that read well on this theme. */
-class LogColors(private val dark: Boolean, private val accent: Color) {
+class LogColors(private val dark: Boolean) {
     // The 16 basic colours, adjusted per theme: black stays visible on dark,
     // white stays visible on light, and the rest keep enough contrast.
     private val basic = if (dark) {
@@ -30,7 +30,6 @@ class LogColors(private val dark: Boolean, private val accent: Color) {
     }.map { Color(it) }
 
     fun color(c: TermColor): Color = when (c) {
-        is TermColor.Accent -> accent
         is TermColor.Rgb -> Color(c.r, c.g, c.b)
         is TermColor.Indexed -> when (val n = c.n) {
             in 0..15 -> basic[n]
@@ -63,7 +62,7 @@ class LogColors(private val dark: Boolean, private val accent: Color) {
         fun forTheme(): LogColors {
             val scheme = MaterialTheme.colorScheme
             val dark = scheme.background.luminance() < 0.5f
-            return remember(dark, scheme.primary) { LogColors(dark, scheme.primary) }
+            return remember(dark) { LogColors(dark) }
         }
     }
 }

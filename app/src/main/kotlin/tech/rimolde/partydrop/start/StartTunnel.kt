@@ -18,7 +18,7 @@ class StartTunnel(private val files: AppFiles, private val log: LogFile) {
     private var process: Process? = null
 
     fun run(port: Int): Result {
-        log.app(Constants.TERMS_NOTICE)
+        log.info(Constants.TERMS_NOTICE)
         val bin = files.cloudflared
         if (!bin.isFile) return Result.Failed("cloudflared isn't in this build of the app.")
         files.cloudflaredConfig.writeText("no-autoupdate: true\n")

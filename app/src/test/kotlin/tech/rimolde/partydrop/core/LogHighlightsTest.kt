@@ -1,14 +1,35 @@
 package tech.rimolde.partydrop.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import tech.rimolde.partydrop.storage.LogFile
 
 class LogHighlightsTest {
-    @Test fun appLinesGetTheAccent() {
-        val spans = LogHighlights.spans(listOf("01:02:03 partydrop: Stopping.")).single()
-        assertEquals(TermColor.Accent, spans.first().style.fg)
-        assertEquals("01:02:03 partydrop:", spans.first().text)
-        assertEquals(" Stopping.", spans[1].text)
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun appLinesUseTheScriptsColours() {
+        val log = LogFile(tmp.newFile("server.log"))
+        log.info("Starting copyparty")
+        log.ok("Ready")
+        log.warn("No tunnel")
+        log.error("No folder picked yet.")
+        val lines = LogHighlights.spans(log.tail(10))
+        fun message(i: Int) = lines[i].last { it.text.isNotBlank() }
+        assertEquals(AnsiSpan("Starting copyparty", AnsiStyle(fg = TermColor.Indexed(6))), message(0))
+        assertEquals(AnsiSpan("Ready", AnsiStyle(fg = TermColor.Indexed(2))), message(1))
+        assertEquals(AnsiSpan("Warning: No tunnel", AnsiStyle(fg = TermColor.Indexed(3))), message(2))
+        assertEquals(AnsiSpan("Error: No folder picked yet.", AnsiStyle(fg = TermColor.Indexed(1))), message(3))
+        assertTrue(lines[0].first().text.endsWith("partydrop:"))
+        assertTrue(lines[0].first().style.dim)
+    }
+
+    @Test fun appLinesCopyAsPlainText() {
+        val log = LogFile(tmp.newFile("server.log"))
+        log.warn("No tunnel")
+        assertTrue(Regex("""\d\d:\d\d:\d\d partydrop: Warning: No tunnel\n""").matches(AnsiText.strip(log.readAll())))
     }
 
     @Test fun cloudflaredLevels() {

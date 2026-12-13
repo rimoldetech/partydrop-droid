@@ -1,10 +1,9 @@
 package tech.rimolde.partydrop.core
 
-/** A terminal colour: one of the 256 numbered ones, an exact RGB, or the app's accent. */
+/** A terminal colour: one of the 256 numbered ones or an exact RGB. */
 sealed class TermColor {
     data class Indexed(val n: Int) : TermColor()
     data class Rgb(val r: Int, val g: Int, val b: Int) : TermColor()
-    data object Accent : TermColor()
 }
 
 data class AnsiStyle(

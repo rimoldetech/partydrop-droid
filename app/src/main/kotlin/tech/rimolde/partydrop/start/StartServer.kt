@@ -47,7 +47,7 @@ class StartServer(
     fun run(req: StartRequest) {
         files.ensure()
         log.clear()
-        log.app("partydrop ${BuildConfig.VERSION_NAME} for Android, cloudflared ${BuildConfig.CLOUDFLARED_VERSION}")
+        log.info("partydrop ${BuildConfig.VERSION_NAME} for Android, cloudflared ${BuildConfig.CLOUDFLARED_VERSION}")
         set(ServerState(Phase.STARTING, "Checking the folder", folder = req.folder))
 
         (SharePathRules.problem(req.folder, files.privateDirs) ?: folderProblem(req.folder))?.let {
@@ -65,17 +65,20 @@ class StartServer(
         } catch (e: Throwable) {
             return fail("Python didn't start: ${e.message}")
         }
-        log.app("Python $python")
+        log.info("Python $python")
 
         var tunnelUrl: String? = null
         var tunnelProblem: String? = null
         if (req.tunnel) {
             set(state.copy(message = "Starting the tunnel"))
             when (val r = tunnel.run(req.port)) {
-                is StartTunnel.Result.Up -> tunnelUrl = r.url
+                is StartTunnel.Result.Up -> {
+                    tunnelUrl = r.url
+                    log.ok("Tunnel up: ${r.url}")
+                }
                 is StartTunnel.Result.Failed -> {
                     tunnelProblem = r.why
-                    log.app("No tunnel: ${r.why} Carrying on without one.")
+                    log.warn("No tunnel: ${r.why} Carrying on without one.")
                 }
             }
         }
@@ -103,15 +106,15 @@ class StartServer(
         )
         watchForListening(req.port, req.copyLogin, login, tunnelUrl)
 
-        log.app("Starting copyparty, sharing ${req.folder}")
+        log.info("Starting copyparty, sharing ${req.folder}")
         val code = try {
             copyparty.run()
         } catch (e: Throwable) {
-            log.app("copyparty crashed: ${e.message}")
+            log.error("copyparty crashed: ${e.message}")
             1
         }
         tunnel.stop()
-        log.app("copyparty stopped (exit code $code).")
+        if (code == 0) log.info("copyparty stopped (exit code 0).") else log.warn("copyparty stopped (exit code $code).")
 
         when {
             // Only the exit code says there's an advisory. copyparty keeps a
@@ -133,7 +136,7 @@ class StartServer(
     fun stop() {
         stopping = true
         set(state.copy(phase = Phase.STOPPING, message = "Stopping"))
-        log.app("Stopping.")
+        log.info("Stopping.")
         // Tunnel first: its open connections can keep copyparty waiting.
         tunnel.stop()
         copyparty.stop()
@@ -152,10 +155,10 @@ class StartServer(
         if (reuse && files.login.isFile) {
             val saved = Login.parse(files.login.readText())
             if (saved != null) {
-                log.app("Reusing the login from the last run.")
+                log.info("Reusing the login from the last run.")
                 return saved
             }
-            log.app("No usable saved login, so making a new one.")
+            log.info("No usable saved login, so making a new one.")
         }
         val login = LoginMaker.make()
         files.login.writeText(login.toLine() + "\n")
@@ -174,10 +177,13 @@ class StartServer(
                     false
                 }
                 if (up) {
-                    if (state.phase == Phase.STARTING) set(state.copy(phase = Phase.RUNNING, message = "Running"))
+                    if (state.phase == Phase.STARTING) {
+                        set(state.copy(phase = Phase.RUNNING, message = "Running"))
+                        log.ok("Ready: copyparty is answering on port $port.")
+                    }
                     if (copy) {
                         copyLogin(login, tunnelUrl)
-                        log.app("Login copied to the clipboard.")
+                        log.ok("Login copied to the clipboard.")
                     }
                     return@Thread
                 }
@@ -187,12 +193,12 @@ class StartServer(
     }
 
     private fun fail(why: String) {
-        log.app(why)
+        log.error(why)
         set(ServerState(Phase.STOPPED, why, folder = state.folder))
     }
 
     private fun stopped(message: String) {
-        log.app(message)
+        log.info(message)
         set(ServerState(Phase.STOPPED, message, folder = state.folder))
     }
 }
