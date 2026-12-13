@@ -67,20 +67,16 @@ adb shell "rm -rf $dir && mkdir -p $dir" >/dev/null
 adb push "$bin" "$dir/cloudflared" >/dev/null
 adb shell "chmod 755 $dir/cloudflared && echo 'no-autoupdate: true' > $dir/cloudflared.yml"
 
-# Right after boot the emulator's network can take a while to answer.
-printf '== Waiting for DNS on the emulator\n'
-i=0
-until adb shell "ping -c 1 -W 1 api.trycloudflare.com" 2>&1 | grep -q '^PING'; do
-    i=$((i + 1))
-    [ "$i" -lt 60 ] || die "the emulator can't resolve api.trycloudflare.com after a minute"
-    sleep 1
-done
+# For the log only: what the emulator's own tools make of the network.
+printf '== Emulator network, for reference\n'
+adb shell "getprop net.dns1; ping -c 1 -W 2 api.trycloudflare.com" 2>&1 | sed 's/^/    /' || true
 
 printf '== cloudflared --version on the emulator\n'
 adb shell "$dir/cloudflared --version" || die "cloudflared doesn't run on the emulator"
 
 # GitHub's runners share addresses, so Cloudflare often rate-limits quick
-# tunnels from them. Three tries, a minute apart.
+# tunnels from them, and right after boot the emulator's network may not be
+# up yet. Four tries, 45 seconds apart.
 attempt=1
 while :; do
     printf '== Starting a quick tunnel to http://10.0.2.2:%s\n' "$port"
@@ -116,12 +112,13 @@ while :; do
             break
         fi
     done
-    [ "$result" = refused ] && [ "$attempt" -lt 3 ] && [ "$mode" = normal ] || break
-    printf 'Rate-limited by Cloudflare (try %s of 3), waiting a minute.\n' "$attempt"
+    case $result in refused | request-failed) ;; *) break ;; esac
+    [ "$attempt" -lt 4 ] && [ "$mode" = normal ] || break
+    printf 'No tunnel (%s, try %s of 4), trying again in 45 seconds.\n' "$result" "$attempt"
     sed 's/^/    /' "$log"
     stop_tunnel
     attempt=$((attempt + 1))
-    sleep 60
+    sleep 45
 done
 
 printf '== cloudflared output\n'
