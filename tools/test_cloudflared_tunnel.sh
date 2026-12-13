@@ -40,10 +40,17 @@ log=$work/cloudflared.log
 server_pid=""
 tunnel_pid=""
 
-cleanup() {
-    [ -n "$tunnel_pid" ] && kill "$tunnel_pid" 2>/dev/null
+stop_tunnel() {
+    if [ -n "$tunnel_pid" ]; then kill "$tunnel_pid" 2>/dev/null || true; fi
+    tunnel_pid=""
     adb shell "pkill -f $dir/cloudflared" >/dev/null 2>&1 || true
-    [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null
+}
+
+# Runs on every exit. Nothing in here may fail, or it replaces the exit code.
+cleanup() {
+    set +e
+    stop_tunnel
+    if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null; fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -58,37 +65,48 @@ server_pid=$!
 
 adb shell "rm -rf $dir && mkdir -p $dir" >/dev/null
 adb push "$bin" "$dir/cloudflared" >/dev/null
-adb shell "chmod 755 $dir/cloudflared && : > $dir/cloudflared.yml"
+adb shell "chmod 755 $dir/cloudflared && echo 'no-autoupdate: true' > $dir/cloudflared.yml"
 
 printf '== cloudflared --version on the emulator\n'
 adb shell "$dir/cloudflared --version" || die "cloudflared doesn't run on the emulator"
 
-printf '== Starting a quick tunnel to http://10.0.2.2:%s\n' "$port"
-# The same arguments partydrop's scripts use, with HOME in a writable folder.
-adb shell "cd $dir && HOME=$dir ./cloudflared tunnel --config $dir/cloudflared.yml --no-autoupdate --url http://10.0.2.2:$port 2>&1" >"$log" 2>&1 &
-tunnel_pid=$!
+# GitHub's runners share addresses, so Cloudflare often rate-limits quick
+# tunnels from them. Three tries, a minute apart.
+attempt=1
+while :; do
+    printf '== Starting a quick tunnel to http://10.0.2.2:%s\n' "$port"
+    # The same arguments partydrop's scripts use, with HOME in a writable folder.
+    adb shell "cd $dir && HOME=$dir ./cloudflared tunnel --config $dir/cloudflared.yml --no-autoupdate --url http://10.0.2.2:$port 2>&1" >"$log" 2>&1 &
+    tunnel_pid=$!
 
-url=""
-result=""
-i=0
-while [ "$i" -lt 90 ]; do
-    sleep 1
-    i=$((i + 1))
-    if grep -q 'on \[::1\]:53\|on 127\.0\.0\.1:53' "$log"; then
-        result=dns-failed
-        break
-    fi
-    if grep -q 'status 429\|quick tunnel provisioning failed\|Too Many Requests' "$log"; then
-        result=refused
-        break
-    fi
-    if [ -z "$url" ]; then
-        url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$log" | head -n 1 || true)
-    fi
-    if [ -n "$url" ] && grep -q 'Registered tunnel connection' "$log"; then
-        result=registered
-        break
-    fi
+    url=""
+    result=""
+    i=0
+    while [ "$i" -lt 90 ]; do
+        sleep 1
+        i=$((i + 1))
+        if grep -q 'on \[::1\]:53\|on 127\.0\.0\.1:53' "$log"; then
+            result=dns-failed
+            break
+        fi
+        if grep -q 'status 429\|quick tunnel provisioning failed\|Too Many Requests' "$log"; then
+            result=refused
+            break
+        fi
+        if [ -z "$url" ]; then
+            url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$log" | head -n 1 || true)
+        fi
+        if [ -n "$url" ] && grep -q 'Registered tunnel connection' "$log"; then
+            result=registered
+            break
+        fi
+    done
+    [ "$result" = refused ] && [ "$attempt" -lt 3 ] && [ "$mode" = normal ] || break
+    printf 'Rate-limited by Cloudflare (try %s of 3), waiting a minute.\n' "$attempt"
+    sed 's/^/    /' "$log"
+    stop_tunnel
+    attempt=$((attempt + 1))
+    sleep 60
 done
 
 printf '== cloudflared output\n'
