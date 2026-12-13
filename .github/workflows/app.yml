@@ -108,6 +108,9 @@ jobs:
 
       - name: Start the app's server and use it
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          # Only for fetching copyparty on the runner if GitHub rate-limits the app.
+          GH_TOKEN: ${{ github.token }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64

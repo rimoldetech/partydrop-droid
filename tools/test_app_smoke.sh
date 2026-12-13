@@ -124,10 +124,38 @@ printf '%s\n' "$token" >"$work/hello.txt"
 adb shell mkdir -p "$share"
 adb push "$work/hello.txt" "$share/hello.txt" >/dev/null
 
+# Puts copyparty where the app keeps it, downloaded on the runner with its
+# own GitHub token, for when the app's unauthenticated check is rate-limited.
+seed_copyparty() {
+	command -v gh >/dev/null 2>&1 || die "gh is needed to fetch copyparty here"
+	tag=$(gh release view --repo 9001/copyparty --json tagName --jq .tagName)
+	gh release download "$tag" --repo 9001/copyparty --pattern copyparty-sfx.py --dir "$work" --clobber
+	printf 'copyparty=%s\n' "$tag" >"$work/versions.txt"
+	adb push "$work/copyparty-sfx.py" /data/local/tmp/pd-sfx.py >/dev/null
+	adb push "$work/versions.txt" /data/local/tmp/pd-versions.txt >/dev/null
+	adb shell run-as "$pkg" mkdir -p files/pdd
+	adb shell "cat /data/local/tmp/pd-sfx.py | run-as $pkg sh -c 'cat > files/pdd/copyparty-sfx.py'"
+	adb shell "cat /data/local/tmp/pd-versions.txt | run-as $pkg sh -c 'cat > files/pdd/versions.txt'"
+	printf 'seeded copyparty %s\n' "$tag"
+}
+
 printf '== start (first start downloads copyparty and unpacks Python)\n'
 started=$(date +%s)
 start_server
-wait_phase RUNNING "$start_wait" || die "server did not reach RUNNING within ${start_wait}s"
+if ! wait_phase RUNNING "$start_wait"; then
+	case $(state_field message) in
+	*rate-limit*)
+		printf '::warning::GitHub rate-limited the app on this runner, so the copyparty download went untested; seeding it and starting offline\n'
+		seed_copyparty
+		started=$(date +%s)
+		start_server --ez offline true
+		wait_phase RUNNING "$start_wait" || die "server did not reach RUNNING within ${start_wait}s"
+		;;
+	*)
+		die "server did not reach RUNNING within ${start_wait}s"
+		;;
+	esac
+fi
 printf 'running after %ss\n' "$(($(date +%s) - started))"
 
 user=$(state_field user)
