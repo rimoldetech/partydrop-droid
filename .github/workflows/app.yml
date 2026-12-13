@@ -46,10 +46,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      # One retry: the plugin repositories sometimes fail a lookup. A real
-      # test failure fails both tries.
+      # Maven Central's download network now and then says "not found" for a
+      # file it has. Gradle remembers that answer, so the retry has to ask again.
+      # A real test failure fails both tries.
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 30; ./gradlew --no-daemon :app:testArm64DebugUnitTest; }
+        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64DebugUnitTest; }
 
       - name: Build the test APKs
         run: ./gradlew --no-daemon :app:assembleDebug
