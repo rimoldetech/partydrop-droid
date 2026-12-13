@@ -1,5 +1,16 @@
 # Changes
 
+2026.12.13 - 1.0.0-rc1, release workflow
+
+* Version 1.0.0, starting with release candidates
+* Release workflow, run by hand on a tag after its GitHub release is published. It checks the tag matches `gradle.properties`, builds both APKs with the release key from the `release` environment (which needs an approval), checks them, attests their build provenance, and attaches them to the release with `gh release upload --clobber`
+* The release key reaches the build only through environment variables the Release workflow sets. Without them a release build is unsigned; it is never signed with the test key
+* `tools/check_release_apk.sh`: each release APK must be `tech.rimolde.partydrop` at the tag's version, verify, and not be signed with the test key. It prints the certificate's SHA-256 to the run summary
+* The app workflow rehearses the release build on every push, signed with the test key, and makes sure the check refuses that key
+* README: installing from Releases, verifying the attestation, setting up the signing key, and making a release
+
+Reasons for changes: the app is ready for its first release candidate.
+
 2026.12.13 - Fixes from the first round of phone testing
 
 * A stop no longer claims copyparty has a security advisory: only copyparty's exit code 112 means one, the same as the scripts. The advisory cache file copyparty keeps after every check was being read as an advisory. "Read the advisory" opens copyparty's advisories page.

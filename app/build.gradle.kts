@@ -10,6 +10,13 @@ val appMinSdk = providers.gradleProperty("partydrop.minSdk").get().toInt()
 val appVersionName = providers.gradleProperty("partydrop.versionName").get()
 val cloudflaredVersion = rootProject.file("cloudflared.version").readText().trim()
 
+// The release key reaches the build only through these variables, which the
+// Release workflow sets from the release environment's secrets. Without them,
+// release builds come out unsigned: never signed with the test key.
+val releaseKeystore = providers.environmentVariable("PARTYDROP_KEYSTORE").orNull
+val releaseKeystorePassword = providers.environmentVariable("PARTYDROP_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("PARTYDROP_KEY_ALIAS").orNull
+
 // 1.2.3 -> 1020399, 1.2.3-rc4 -> 1020304: an rc always counts as older than its
 // final release, and every release as newer than the one before.
 fun versionCodeOf(name: String): Int {
@@ -48,6 +55,15 @@ android {
             keyAlias = "test"
             keyPassword = "partydrop-test"
         }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                // A PKCS12 keystore has one password for the store and the key.
+                keyPassword = releaseKeystorePassword
+            }
+        }
     }
 
     buildTypes {
@@ -61,6 +77,7 @@ android {
         release {
             isMinifyEnabled = false
             resValue("string", "app_name", "partydrop")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

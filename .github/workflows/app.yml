@@ -54,6 +54,25 @@ jobs:
       - name: Build the test APKs
         run: ./gradlew --no-daemon :app:assembleDebug
 
+      # The Release workflow's build and checks, signed with the test key, so a
+      # broken release path shows up here and not on release day. The APKs
+      # aren't kept. The last check must refuse them for using the test key.
+      - name: Release build rehearsal
+        env:
+          PARTYDROP_KEYSTORE: ${{ github.workspace }}/app/test-signing.jks
+          PARTYDROP_KEYSTORE_PASSWORD: partydrop-test
+          PARTYDROP_KEY_ALIAS: test
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease
+          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
+          for apk in app/build/outputs/apk/*/release/*.apk; do
+            tools/check_release_apk.sh "$apk" "$version" allow-test-key
+          done
+          if tools/check_release_apk.sh app/build/outputs/apk/arm64/release/app-arm64-release.apk "$version"; then
+            echo "::error::check_release_apk.sh accepted an APK signed with the test key"
+            exit 1
+          fi
+
       - name: Android Lint
         run: ./gradlew --no-daemon :app:lintArm64Debug
 

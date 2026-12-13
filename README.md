@@ -2,13 +2,19 @@
 
 partydrop for Android turns a phone into a temporary [copyparty](https://github.com/9001/copyparty) file server, with the same options as the [partydrop scripts](https://github.com/rimoldetech/partydrop) and an optional Cloudflare quick tunnel. It's for quick transfers between a phone and whoever is nearby, with nothing to install on their side.
 
-IT'S EARLY. There are no releases yet, only test builds from CI.
+IT'S EARLY. 1.0.0 is in release candidates.
 
 ## What you need
 
 - Android 11 or newer
 - an arm64 phone (nearly all of them), or an x86_64 device or emulator. The x86_64 build is largely untested on real hardware.
 - the internet for the first start, which downloads copyparty
+
+## Installing
+
+Download the APK for your phone from the [Releases](https://github.com/rimoldetech/partydrop-droid/releases) page: `arm64-v8a` for nearly every phone, `x86_64` for an emulator or x86 device. Open it on the phone and allow installs from whichever app opened it. Release candidates are marked as pre-releases.
+
+Each APK comes with a signed build provenance attestation, so you can check it was built by this repo's Release workflow: `gh attestation verify partydrop-1.0.0-arm64-v8a.apk --repo rimoldetech/partydrop-droid`
 
 ## Installing a test build
 
@@ -28,6 +34,30 @@ Test builds install as "partydrop test" (`tech.rimolde.partydrop.test`), next to
 Settings has every option the scripts have as flags: tunnel, only this phone, port, offline, copy login, reuse login, and your own copyparty settings. The Log screen is copyparty's and cloudflared's output, live.
 
 Some phones stop background apps on their own. If the server dies with the screen off, let partydrop ignore battery optimization when it asks, and see https://dontkillmyapp.com for your phone's maker.
+
+## Making a release
+
+### Once: set up the signing key
+
+Android only installs an update signed with the same key as the app already installed. So this key is the app's identity for good.
+
+1. Make the key with `keytool` (it comes with any JDK). It asks for a password; use a long one: `keytool -genkeypair -keystore partydrop-release.jks -storetype PKCS12 -alias partydrop -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=partydrop"`
+2. BACK UP partydrop-release.jks AND ITS PASSWORD SOMEWHERE SAFE, OFF THIS COMPUTER. LOSE EITHER ONE AND NOBODY CAN UPDATE THE APP EVER AGAIN: THEY'D HAVE TO UNINSTALL IT AND INSTALL A NEW APP.
+3. Turn it into text for GitHub: `base64 -w0 partydrop-release.jks` on Linux, `base64 -i partydrop-release.jks` on macOS, or `[Convert]::ToBase64String([IO.File]::ReadAllBytes("partydrop-release.jks"))` in PowerShell.
+4. In the repo, go to Settings > Environments and make an environment named `release`. Tick "Required reviewers" and add yourself, so every release waits for your click. Under "Deployment branches and tags", pick "Selected branches and tags" and add the tag rule `v*`, so only tags can use it.
+5. Add three environment secrets there: `PARTYDROP_KEYSTORE_BASE64` (the text from step 3), `PARTYDROP_KEYSTORE_PASSWORD` (the password) and `PARTYDROP_KEY_ALIAS` (`partydrop`, or whichever alias you used).
+
+The key never touches the repo or branch builds. Test builds use the throwaway `app/test-signing.jks` and install as a separate app.
+
+### Every release
+
+1. Check that `partydrop.versionName` in `gradle.properties` is the version you're releasing, without any `-rcN`: `1.0.0` for both `v1.0.0-rc1` and `v1.0.0`. Change it on main first if it isn't, since the Release workflow refuses a tag that doesn't match.
+2. Go to Releases, draft a new release, create a new tag there (like `v1.0.0-rc1`) on main, and publish it. Tick "Set as a pre-release" for an rc, since the app only announces full releases.
+3. Go to Actions, click the Release workflow, click Run workflow, pick that tag under "Use workflow from", and run it.
+4. Approve the `release` environment when it asks.
+5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
+
+The workflow fails with a message if it's run on a branch, if the tag has no release yet, if the tag doesn't match `gradle.properties`, or if the key secrets are missing. A rerun on the same tag replaces the APKs.
 
 ## Where things go
 
