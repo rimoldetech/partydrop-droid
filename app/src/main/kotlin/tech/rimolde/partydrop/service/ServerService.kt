@@ -30,6 +30,10 @@ class ServerService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private val main = Handler(Looper.getMainLooper())
 
+    @Volatile
+    private var stopRequested = false
+    private var finished = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -88,9 +92,19 @@ class ServerService : Service() {
             finish()
             return
         }
-        server.stop()
+        if (stopRequested) return
+        stopRequested = true
+        // Stopping calls into Python, which can wait on copyparty; keep that
+        // off the main thread.
+        Thread({ server.stop() }, "stop").start()
         // If copyparty doesn't stop in time, ending the process stops it.
-        main.postDelayed({ finish() }, Constants.STOP_WAIT_SECONDS * 1000L)
+        // Its own thread, so nothing on the main thread can hold it up.
+        Thread({
+            Thread.sleep(Constants.STOP_WAIT_SECONDS * 1000L)
+            LogFile(AppFiles(this).log)
+                .app("copyparty didn't stop within ${Constants.STOP_WAIT_SECONDS} seconds; ending it.")
+            finish()
+        }, "stop-backstop").apply { isDaemon = true }.start()
     }
 
     private fun holdLocks() {
@@ -100,7 +114,11 @@ class ServerService : Service() {
         wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "partydrop:server").apply { acquire() }
     }
 
+    /** Ends the run: safe from any thread, and only once. */
+    @Synchronized
     private fun finish() {
+        if (finished) return
+        finished = true
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLock?.takeIf { it.isHeld }?.release()
         val files = AppFiles(this)
@@ -108,6 +126,7 @@ class ServerService : Service() {
         if (s.active) {
             ServerState.write(files.serverState, s.copy(phase = ServerState.Phase.STOPPED, message = "Stopped."))
         }
+        getSystemService(NotificationManager::class.java)?.cancel(Constants.NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         // A fresh process, and so a fresh Python, for the next start.

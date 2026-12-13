@@ -95,6 +95,7 @@ start_server() {
 }
 
 stop_server() {
+	asked=$(date +%s)
 	adb shell am start -n "$control" --es action stop >/dev/null
 	wait_phase STOPPED 60 || die "server did not report STOPPED"
 	i=0
@@ -103,6 +104,10 @@ stop_server() {
 		sleep 1
 		i=$((i + 1))
 	done
+	printf 'stopped after %ss\n' "$(($(date +%s) - asked))"
+	if adb shell run-as "$pkg" cat files/pdd/server.log | grep -q "didn't stop within"; then
+		printf '::warning::copyparty did not stop by itself; the app ended it after the wait\n'
+	fi
 }
 
 printf '== install %s\n' "$apk"
@@ -173,7 +178,7 @@ stop_server
 printf 'ok\n'
 
 printf '== tunnel (warning only)\n'
-start_server --ez tunnel true --ez offline true
+start_server --ez tunnel true --ez offline true --ez reuseLogin true
 if wait_phase RUNNING 120; then
 	url=$(state_field tunnelUrl)
 	if [ -n "$url" ]; then

@@ -39,6 +39,7 @@ class StartServer(
     @Volatile
     private var state = ServerState()
 
+    @Synchronized
     private fun set(s: ServerState) {
         state = s
         publish(s)
@@ -133,8 +134,9 @@ class StartServer(
     fun stop() {
         stopping = true
         set(state.copy(phase = Phase.STOPPING, message = "Stopping"))
-        copyparty.stop()
+        // Tunnel first: its open connections can keep copyparty waiting.
         tunnel.stop()
+        copyparty.stop()
     }
 
     private fun folderProblem(path: String): String? {
