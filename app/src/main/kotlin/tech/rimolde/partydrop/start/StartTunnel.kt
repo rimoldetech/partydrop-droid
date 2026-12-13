@@ -3,6 +3,7 @@ package tech.rimolde.partydrop.start
 import tech.rimolde.partydrop.Constants
 import tech.rimolde.partydrop.storage.AppFiles
 import tech.rimolde.partydrop.storage.LogFile
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -41,20 +42,24 @@ class StartTunnel(private val files: AppFiles, private val log: LogFile) {
         val done = CountDownLatch(1)
         val urlPattern = Regex("""https://[a-z0-9-]+\.trycloudflare\.com""")
         Thread({
-            p.inputStream.bufferedReader().forEachLine { line ->
-                log.raw("cloudflared: $line")
-                if (url == null) urlPattern.find(line)?.let { url = it.value }
-                when {
-                    line.contains("Registered tunnel connection") && url != null -> done.countDown()
-                    line.contains("status 429") || line.contains("Too Many Requests") -> {
-                        failure = "Cloudflare is rate-limiting quick tunnels from this network (429). Try again in a while."
-                        done.countDown()
-                    }
-                    line.contains("failed to request quick Tunnel") -> {
-                        failure = "Cloudflare didn't give out a tunnel: " + line.substringAfter("failed to request quick Tunnel").trim(' ', ':')
-                        done.countDown()
+            try {
+                p.inputStream.bufferedReader().forEachLine { line ->
+                    log.raw("cloudflared: $line")
+                    if (url == null) urlPattern.find(line)?.let { url = it.value }
+                    when {
+                        line.contains("Registered tunnel connection") && url != null -> done.countDown()
+                        line.contains("status 429") || line.contains("Too Many Requests") -> {
+                            failure = "Cloudflare is rate-limiting quick tunnels from this network (429). Try again in a while."
+                            done.countDown()
+                        }
+                        line.contains("failed to request quick Tunnel") -> {
+                            failure = "Cloudflare didn't give out a tunnel: " + line.substringAfter("failed to request quick Tunnel").trim(' ', ':')
+                            done.countDown()
+                        }
                     }
                 }
+            } catch (e: IOException) {
+                // Stopping the tunnel closes this stream: the normal end.
             }
             if (done.count > 0) {
                 failure = failure ?: "cloudflared stopped before the tunnel was up."

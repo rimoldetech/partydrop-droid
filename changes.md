@@ -10,6 +10,7 @@
 * Test builds are `tech.rimolde.partydrop.test`, signed with a throwaway key in `app/test-signing.jks`
 * "app" workflow: unit tests, lint, test APKs as artifacts, and an emulator smoke test on Android 11 and 15 that downloads, uploads, restarts and tries a tunnel
 * cloudflared build moved into a reusable workflow, cached by version
+* Stopping sends copyparty's Ctrl+C to its own thread and closes the tunnel first; a crash on any thread is written to the Log before the server goes
 
 Reasons for changes: first build of the app for hands-on testing.
 

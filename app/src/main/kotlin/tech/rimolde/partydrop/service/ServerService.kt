@@ -36,6 +36,26 @@ class ServerService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        // A crash on any thread ends this process. Say why in the log and
+        // the app before it goes, instead of vanishing.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            try {
+                val files = AppFiles(this)
+                LogFile(files.log).app("Crashed in ${thread.name}: ${e.stackTraceToString()}")
+                val s = ServerState.read(files.serverState)
+                ServerState.write(
+                    files.serverState,
+                    s.copy(phase = ServerState.Phase.STOPPED, message = "partydrop hit an error and stopped. The Log has the details."),
+                )
+            } catch (ignored: Throwable) {
+            }
+            previous?.uncaughtException(thread, e)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> start(StartRequest.from(intent, Constants.DEFAULT_PORT))
