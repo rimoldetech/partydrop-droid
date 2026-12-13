@@ -44,9 +44,9 @@ Prerequisites:
 
 Steps:
 
-1. `./gradlew :app:testDebugUnitTest` to run the unit tests.
-2. `./gradlew :app:assembleDebug` to build the test APKs, which land in `app/build/outputs/apk/debug/`.
-3. With an emulator running, `tools/test_app_smoke.sh app/build/outputs/apk/debug/app-x86_64-debug.apk` starts the server and checks it works.
+1. `./gradlew :app:testArm64DebugUnitTest` to run the unit tests.
+2. `./gradlew :app:assembleDebug` to build the test APKs, one per CPU, which land in `app/build/outputs/apk/arm64/debug/` and `app/build/outputs/apk/x86_64/debug/`.
+3. With an emulator running, `tools/test_app_smoke.sh app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk` starts the server and checks it works.
 
 ## Why cloudflared is built here
 

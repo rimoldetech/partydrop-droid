@@ -47,21 +47,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest
 
       - name: Build the test APKs
         run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Android Lint
-        run: ./gradlew --no-daemon :app:lintDebug
+        run: ./gradlew --no-daemon :app:lintArm64Debug
 
       - name: Name the APKs
         run: |
           mkdir -p build/apk
           version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
-          for abi in arm64-v8a x86_64; do
-            cp "app/build/outputs/apk/debug/app-$abi-debug.apk" "build/apk/partydrop-test-$version-$abi.apk"
-          done
+          cp app/build/outputs/apk/arm64/debug/app-arm64-debug.apk "build/apk/partydrop-test-$version-arm64-v8a.apk"
+          cp app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk "build/apk/partydrop-test-$version-x86_64.apk"
           ls -l build/apk
 
       - uses: actions/upload-artifact@v7

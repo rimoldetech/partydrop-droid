@@ -58,15 +58,18 @@ android {
         }
     }
 
-    // One APK per CPU, so nobody downloads both.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            // One APK per ABI. These also limit which ABIs Chaquopy packs
-            // Python for; AGP refuses ndk.abiFilters alongside splits.
-            include("arm64-v8a", "x86_64")
-            isUniversalApk = false
+    // One APK per CPU, so nobody downloads both. Chaquopy needs
+    // ndk.abiFilters to know which Pythons to pack, and AGP won't take that
+    // next to ABI splits, so each CPU is a flavor instead.
+    flavorDimensions += "abi"
+    productFlavors {
+        create("arm64") {
+            dimension = "abi"
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        create("x86_64") {
+            dimension = "abi"
+            ndk { abiFilters += "x86_64" }
         }
     }
 
