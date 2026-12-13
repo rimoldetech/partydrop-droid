@@ -39,8 +39,9 @@ name=$(printf '%s\n' "$badging" | sed -n "s/^package: .*versionName='\([^']*\)'.
 [ "$name" = "$version" ] || die "versionName is '$name', not $version"
 
 certs=$("$apksigner" verify --print-certs "$apk") || die "signature does not verify"
-# "Signer #1 certificate ..." or, with v3 signing, "Signer (minSdkVersion=...) certificate ...".
-cert=$(printf '%s\n' "$certs" | sed -n 's/^Signer.* certificate SHA-256 digest: //p' | head -n 1)
+# The wording before it varies by apksigner version and signature scheme
+# ("Signer #1 certificate", "V2 Signer: certificate", ...).
+cert=$(printf '%s\n' "$certs" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1)
 if [ -z "$cert" ]; then
 	printf '%s\n' "$certs" >&2
 	die "no signing certificate found"
