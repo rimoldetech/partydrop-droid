@@ -1,5 +1,18 @@
 # Changes
 
+2026.12.12 - First app build (0.1.0, test builds only)
+
+* Kotlin + Jetpack Compose app, Android 11 and newer, arm64-v8a and x86_64
+* copyparty runs in Python (Chaquopy 17.2, Python 3.13) inside a foreground service in its own process; copyparty is downloaded from its releases and checked against GitHub's sha256 digest
+* cloudflared from this repo's Android build is bundled as `libcloudflared.so`; the tunnel is optional and the server carries on without it if it fails
+* Home (start, stop, links, QR, login), Log (live), Settings (every script flag, theme, Material You, update downloads), Custom copyparty settings, About (versions, credits, trademarks)
+* Same config, login format, security advisory check and update rules as the partydrop scripts; everything the app writes stays in its private storage
+* Test builds are `tech.rimolde.partydrop.test`, signed with a throwaway key in `app/test-signing.jks`
+* "app" workflow: unit tests, lint, test APKs as artifacts, and an emulator smoke test on Android 11 and 15 that downloads, uploads, restarts and tries a tunnel
+* cloudflared build moved into a reusable workflow, cached by version
+
+Reasons for changes: first build of the app for hands-on testing.
+
 2026.12.12 - cloudflared build test
 
 * `tools/build_cloudflared.sh` builds cloudflared for Android (arm64-v8a, x86_64) from Cloudflare's source with their Makefile, `TARGET_OS=android`, the NDK's compiler and cgo, stripped of debug symbols

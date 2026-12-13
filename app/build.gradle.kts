@@ -31,9 +31,6 @@ android {
         versionName = appVersionName
         versionCode = versionCodeOf(appVersionName)
         buildConfigField("String", "CLOUDFLARED_VERSION", "\"$cloudflaredVersion\"")
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
     }
 
     signingConfigs {
@@ -66,6 +63,8 @@ android {
         abi {
             isEnable = true
             reset()
+            // One APK per ABI. These also limit which ABIs Chaquopy packs
+            // Python for; AGP refuses ndk.abiFilters alongside splits.
             include("arm64-v8a", "x86_64")
             isUniversalApk = false
         }
