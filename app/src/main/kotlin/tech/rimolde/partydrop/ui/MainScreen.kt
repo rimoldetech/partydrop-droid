@@ -125,8 +125,8 @@ private fun StatusCard(state: ServerState, folder: String, hasAllFiles: Boolean,
             Text("Shared folder", style = MaterialTheme.typography.labelLarge)
             if (folder.isEmpty()) {
                 Text(
-                    "No folder picked yet. Tip: make a folder named partydrop at the top of internal storage " +
-                        "in the picker, and pick that.",
+                    "No folder picked yet. Tip: tap Pick folder, then New folder at the top of internal storage, " +
+                        "name it partydrop, and share that.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
@@ -183,13 +183,15 @@ private fun LinksCard(state: ServerState, actions: MainActions) {
                 return@Column
             }
             if (choices.size > 1) {
-                SingleChoiceSegmentedButtonRow {
+                // Full width, one line each: squeezed, "This network" wrapped
+                // and the two halves came out different heights.
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     choices.forEachIndexed { i, (label, _) ->
                         SegmentedButton(
                             selected = picked == i,
                             onClick = { picked = i },
                             shape = SegmentedButtonDefaults.itemShape(i, choices.size),
-                        ) { Text(label) }
+                        ) { Text(label, maxLines = 1, softWrap = false) }
                     }
                 }
             }

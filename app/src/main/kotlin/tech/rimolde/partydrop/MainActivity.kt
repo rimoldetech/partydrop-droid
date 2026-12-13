@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.PowerManager
-import android.provider.DocumentsContract
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -42,17 +41,17 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import tech.rimolde.partydrop.core.SharePathRules
 import tech.rimolde.partydrop.service.LoginClipboard
 import tech.rimolde.partydrop.service.ServerService
 import tech.rimolde.partydrop.settings.Settings
 import tech.rimolde.partydrop.settings.SettingsStore
 import tech.rimolde.partydrop.storage.AppFiles
-import tech.rimolde.partydrop.storage.FolderPath
 import tech.rimolde.partydrop.storage.LogFile
+import tech.rimolde.partydrop.storage.StorageRoots
 import tech.rimolde.partydrop.storage.ServerState
 import tech.rimolde.partydrop.ui.AboutScreen
 import tech.rimolde.partydrop.ui.CustomSettingsScreen
+import tech.rimolde.partydrop.ui.FolderPickerScreen
 import tech.rimolde.partydrop.ui.LogScreen
 import tech.rimolde.partydrop.ui.MainActions
 import tech.rimolde.partydrop.ui.MainScreen
@@ -61,7 +60,7 @@ import tech.rimolde.partydrop.ui.SettingsScreen
 import tech.rimolde.partydrop.update.AppUpdate
 import tech.rimolde.partydrop.update.AppUpdateInfo
 
-private enum class Screen { HOME, LOG, SETTINGS, ABOUT, CUSTOM }
+private enum class Screen { HOME, LOG, SETTINGS, ABOUT, CUSTOM, FOLDER }
 
 class MainActivity : ComponentActivity() {
     private lateinit var files: AppFiles
@@ -108,15 +107,11 @@ class MainActivity : ComponentActivity() {
         }
 
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            val path = FolderPath.fromTreeUri(uri)
-            val problem = if (path == null) {
-                "That folder isn't on this phone's own storage. Pick one in internal storage or on an SD card."
-            } else {
-                SharePathRules.problem(path, files.privateDirs)
-            }
-            if (problem != null) toast(problem) else change(settings.copy(folder = path!!))
+        // The app's own picker, so it can offer folders Android's picker refuses.
+        var pickerReturn by remember { mutableStateOf(Screen.HOME) }
+        val openPicker = {
+            pickerReturn = if (screen == Screen.SETTINGS) Screen.SETTINGS else Screen.HOME
+            screen = Screen.FOLDER
         }
 
         val actions = MainActions(
@@ -127,7 +122,7 @@ class MainActivity : ComponentActivity() {
                 startServer(settings)
             },
             stop = { stopServer() },
-            pickFolder = { picker.launch(storageRoot()) },
+            pickFolder = openPicker,
             grantAllFiles = { openAllFilesSettings() },
             copyLogin = { LoginClipboard.copy(this, state.user, state.password, state.tunnelUrl) },
             copyText = { copyText(it) },
@@ -142,7 +137,11 @@ class MainActivity : ComponentActivity() {
 
         PartydropTheme(settings.theme, settings.materialYou) {
             BackHandler(enabled = screen != Screen.HOME) {
-                screen = if (screen == Screen.CUSTOM) Screen.SETTINGS else Screen.HOME
+                screen = when (screen) {
+                    Screen.CUSTOM -> Screen.SETTINGS
+                    Screen.FOLDER -> pickerReturn
+                    else -> Screen.HOME
+                }
             }
             Scaffold(
                 bottomBar = {
@@ -171,12 +170,24 @@ class MainActivity : ComponentActivity() {
                             locked = state.active,
                             hasAllFiles = hasAllFiles,
                             onChange = ::change,
-                            onPickFolder = { picker.launch(storageRoot()) },
+                            onPickFolder = openPicker,
                             onGrantAllFiles = { openAllFilesSettings() },
                             onCustomSettings = { screen = Screen.CUSTOM },
                         )
                         Screen.ABOUT -> AboutScreen(copypartyVersion, state.pythonVersion.ifEmpty { null }, ::openUrl)
                         Screen.CUSTOM -> CustomSettingsScreen(files) { screen = Screen.SETTINGS }
+                        Screen.FOLDER -> FolderPickerScreen(
+                            roots = remember { StorageRoots.find(this@MainActivity) },
+                            start = settings.folder.ifEmpty { null },
+                            hasAllFiles = hasAllFiles,
+                            privateDirs = files.privateDirs,
+                            onGrantAllFiles = { openAllFilesSettings() },
+                            onPick = { path ->
+                                change(settings.copy(folder = path))
+                                screen = pickerReturn
+                            },
+                            onCancel = { screen = pickerReturn },
+                        )
                     }
                 }
             }
@@ -208,10 +219,6 @@ class MainActivity : ComponentActivity() {
     private fun stopServer() {
         startService(Intent(this, ServerService::class.java).setAction(ServerService.ACTION_STOP))
     }
-
-    /** Opens the folder picker at the top of internal storage. */
-    private fun storageRoot(): Uri =
-        DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:")
 
     private fun openAllFilesSettings() {
         val app = Intent(AndroidSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))

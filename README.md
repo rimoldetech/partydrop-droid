@@ -21,7 +21,7 @@ Test builds install as "partydrop test" (`tech.rimolde.partydrop.test`), next to
 ## Using it
 
 1. Open the app, tap "Allow All files access" and turn it on for partydrop test. copyparty needs real folder paths, which is why it asks for all files and not one folder.
-2. Tap "Pick folder" and pick (or make) the folder to share. The app never creates a folder on its own; a `partydrop` folder in internal storage is a good choice.
+2. Tap "Pick folder" and pick (or make, with New folder) the folder to share. The app never creates a folder on its own; a `partydrop` folder in internal storage is a good choice. The picker is the app's own, so the top of internal storage, Download and SD cards all work. Android/data and Android/obb don't, since Android keeps every app out of those even with All files access.
 3. Tap Start. The first start downloads copyparty and unpacks Python, so give it a minute.
 4. Share the link, the QR code or the login from the Home screen. The notification has Stop and Copy login too.
 

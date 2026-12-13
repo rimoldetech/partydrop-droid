@@ -3,7 +3,6 @@ package tech.rimolde.partydrop.start
 import android.content.Context
 import tech.rimolde.partydrop.BuildConfig
 import tech.rimolde.partydrop.Constants
-import tech.rimolde.partydrop.core.AdvisoryResult
 import tech.rimolde.partydrop.core.LanAddresses
 import tech.rimolde.partydrop.core.Login
 import tech.rimolde.partydrop.core.LoginMaker
@@ -48,7 +47,6 @@ class StartServer(
     fun run(req: StartRequest) {
         files.ensure()
         log.clear()
-        files.advisory.delete()
         log.app("partydrop ${BuildConfig.VERSION_NAME} for Android, cloudflared ${BuildConfig.CLOUDFLARED_VERSION}")
         set(ServerState(Phase.STARTING, "Checking the folder", folder = req.folder))
 
@@ -115,15 +113,16 @@ class StartServer(
         tunnel.stop()
         log.app("copyparty stopped (exit code $code).")
 
-        val advisory = AdvisoryResult.url(files.advisory)
         when {
-            code == Constants.ADVISORY_EXIT_CODE || advisory != null -> set(
+            // Only the exit code says there's an advisory. copyparty keeps a
+            // vuln_advisory.json after every check, safe or not.
+            code == Constants.ADVISORY_EXIT_CODE -> set(
                 ServerState(
                     Phase.STOPPED,
                     "copyparty stopped itself: this version has a known security problem. " +
                         "Start again to get the fixed version.",
                     folder = req.folder,
-                    advisoryUrl = advisory,
+                    advisoryUrl = Constants.COPYPARTY_ADVISORIES_URL,
                 ),
             )
             stopping || code == 0 -> stopped("Stopped.")

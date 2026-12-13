@@ -1,5 +1,14 @@
 # Changes
 
+2026.12.13 - Fixes from the first round of phone testing
+
+* A stop no longer claims copyparty has a security advisory: only copyparty's exit code 112 means one, the same as the scripts. The advisory cache file copyparty keeps after every check was being read as an advisory. "Read the advisory" opens copyparty's advisories page.
+* The app has its own folder picker in place of Android's, which refused the top of storage, Download and SD card tops. It lists storage roots, has New folder, and shows why a folder can't be shared.
+* The Tunnel / This network switch fills the card's width and keeps each label on one line
+* The Log shows copyparty's output without terminal codes (`[A`, `[0m` and the like)
+
+Reasons for changes: bugs and rough edges found testing 0.1.0 on a phone.
+
 2026.12.12 - First app build (0.1.0, test builds only)
 
 * Kotlin + Jetpack Compose app, Android 11 and newer, arm64-v8a and x86_64

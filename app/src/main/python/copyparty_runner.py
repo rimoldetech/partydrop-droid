@@ -8,6 +8,7 @@ run() from the thread that started Python.
 
 import io
 import os
+import re
 import runpy
 import signal
 import sys
@@ -15,21 +16,42 @@ import threading
 import traceback
 
 
+# Terminal control codes: colors, cursor moves, window titles. The Log
+# screen isn't a terminal, so they'd show up as junk like "[A" or "[0m".
+_ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
+
+
+def clean(text):
+    """text without terminal control codes or carriage returns."""
+    return _ESCAPES.sub("", text).replace("\r", "")
+
+
 class _Lines(io.TextIOBase):
-    """stdout/stderr that go to the log file, line by line."""
+    """stdout/stderr that go to the log file, a whole line at a time, so a
+    control code split across two writes is still caught."""
 
     def __init__(self, f):
         self._f = f
+        self._partial = ""
 
     def writable(self):
         return True
 
     def write(self, s):
-        self._f.write(s)
-        self._f.flush()
+        self._partial += s
+        if "\n" in self._partial:
+            lines, self._partial = self._partial.rsplit("\n", 1)
+            self._f.write(clean(lines) + "\n")
+            self._f.flush()
         return len(s)
 
     def flush(self):
+        self._f.flush()
+
+    def finish(self):
+        if self._partial:
+            self._f.write(clean(self._partial) + "\n")
+            self._partial = ""
         self._f.flush()
 
     def isatty(self):
@@ -47,7 +69,8 @@ def run(sfx, argv, env, log_path, cwd):
         os.environ[str(env[i])] = str(env[i + 1])
 
     log = open(str(log_path), "a", buffering=1, encoding="utf-8", errors="replace")
-    sys.stdout = sys.stderr = _Lines(log)
+    out = _Lines(log)
+    sys.stdout = sys.stderr = out
     sys.stdin = io.StringIO("")
     sys.argv = [str(sfx)] + [str(a) for a in argv]
     try:
@@ -65,7 +88,7 @@ def run(sfx, argv, env, log_path, cwd):
         traceback.print_exc()
         return 1
     finally:
-        log.flush()
+        out.finish()
 
 
 def stop():

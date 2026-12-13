@@ -24,7 +24,6 @@ class AppFiles(context: Context) {
     val serverState: File get() = File(pdd, Constants.STATE_FILE)
     val log: File get() = File(pdd, Constants.LOG_FILE)
     val cloudflaredConfig: File get() = File(pdd, Constants.CLOUDFLARED_CONFIG_FILE)
-    val advisory: File get() = File(pdd, Constants.ADVISORY_FILE)
     val cloudflared: File get() = File(app.applicationInfo.nativeLibraryDir, Constants.CLOUDFLARED_LIB)
 
     /** Folders that must never be shared, since they hold the login. */
