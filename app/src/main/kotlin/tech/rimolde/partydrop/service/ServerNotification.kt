@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import tech.rimolde.partydrop.Constants
 import tech.rimolde.partydrop.MainActivity
 import tech.rimolde.partydrop.R
@@ -56,8 +57,11 @@ object ServerNotification {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+        // Android 12+ may hold a new service's notification back 10 seconds; show it now.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         if (state.phase == ServerState.Phase.RUNNING) {
             val copy = PendingIntent.getBroadcast(
                 context, 2,

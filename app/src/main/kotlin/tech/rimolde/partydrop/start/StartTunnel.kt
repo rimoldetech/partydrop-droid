@@ -64,8 +64,9 @@ class StartTunnel(private val files: AppFiles, private val log: LogFile) {
 
         val inTime = done.await(Constants.TUNNEL_WAIT_SECONDS.toLong(), TimeUnit.SECONDS)
         val up = url
+        val why = failure
         return when {
-            failure != null -> { stop(); Result.Failed(failure!!) }
+            why != null -> { stop(); Result.Failed(why) }
             !inTime || up == null -> { stop(); Result.Failed("The tunnel wasn't up after ${Constants.TUNNEL_WAIT_SECONDS} seconds.") }
             else -> Result.Up(up)
         }

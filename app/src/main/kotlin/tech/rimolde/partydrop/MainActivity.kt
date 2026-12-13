@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                 bottomBar = {
                     NavigationBar {
                         NavItem(screen, Screen.HOME, "Home", Icons.Filled.Home) { screen = it }
-                        NavItem(screen, Screen.LOG, "Log", Icons.Filled.List) { screen = it }
+                        NavItem(screen, Screen.LOG, "Log", Icons.AutoMirrored.Filled.List) { screen = it }
                         NavItem(screen, Screen.SETTINGS, "Settings", Icons.Filled.Settings) { screen = it }
                         NavItem(screen, Screen.ABOUT, "About", Icons.Filled.Info) { screen = it }
                     }
