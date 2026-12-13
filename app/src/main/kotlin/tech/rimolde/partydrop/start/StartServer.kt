@@ -134,6 +134,7 @@ class StartServer(
     fun stop() {
         stopping = true
         set(state.copy(phase = Phase.STOPPING, message = "Stopping"))
+        log.app("Stopping.")
         // Tunnel first: its open connections can keep copyparty waiting.
         tunnel.stop()
         copyparty.stop()

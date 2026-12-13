@@ -11,6 +11,7 @@ import os
 import runpy
 import signal
 import sys
+import threading
 import traceback
 
 
@@ -68,8 +69,13 @@ def run(sfx, argv, env, log_path, cwd):
 
 
 def stop():
-    """Asks copyparty to shut down, the same as Ctrl+C in a terminal."""
-    os.kill(os.getpid(), signal.SIGINT)
+    """Asks copyparty to shut down, the same as Ctrl+C in a terminal.
+
+    The signal goes to Python's main thread, where copyparty waits. Sent to
+    the whole process it can land on any of the app's threads, and then
+    copyparty's main thread never wakes up to handle it.
+    """
+    signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
 
 
 def python_version():

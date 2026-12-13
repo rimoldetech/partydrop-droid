@@ -50,8 +50,10 @@ dump_log() {
 	adb shell run-as "$pkg" cat files/pdd/server.log
 	printf '\n----- state.json -----\n'
 	adb shell run-as "$pkg" cat files/pdd/state.json
-	printf '\n----- logcat (app) -----\n'
-	adb logcat -d -t 400 | grep -iE 'partydrop|chaquopy|python|AndroidRuntime' | tail -n 150
+	printf '\n----- server process -----\n'
+	printf 'pid: %s\n' "$(server_pid)"
+	printf '\n----- logcat -----\n'
+	adb logcat -d -t 3000 | grep -E 'partydrop|python|AndroidRuntime|DEBUG|libc|ActivityManager.*(Process|Killing)|Fatal signal' | tail -n 150
 	set -e
 }
 
