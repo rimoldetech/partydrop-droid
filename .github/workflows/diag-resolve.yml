@@ -1,0 +1,32 @@
+# Temporary: finds out why plugin resolution sometimes says "not found" on a
+# cold cache. Delete with this branch.
+name: diag plugin resolve
+on:
+  push:
+    branches: ['claude/diag-plugin-resolve']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Resolve plugins, cold
+        run: |
+          set +e
+          ./gradlew --no-daemon --info help >"$RUNNER_TEMP/out.txt" 2>&1
+          rc=$?
+          echo "rc=$rc"
+          grep -iE 'compose|Resource missing|Received status|Could not|Cached resource|redirect|HTTP' "$RUNNER_TEMP/out.txt" | grep -viE 'task|daemon' | head -80
+          exit $rc
