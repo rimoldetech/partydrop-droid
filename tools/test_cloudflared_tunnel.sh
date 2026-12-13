@@ -158,12 +158,24 @@ fi
 printf '== Fetching %s/token.txt through the tunnel\n' "$url"
 # A new trycloudflare.com name can take a little while to resolve everywhere.
 got=""
+status=""
 i=0
 while [ "$i" -lt 30 ]; do
-    got=$(curl -fsS --max-time 10 "$url/token.txt" 2>/dev/null || true)
-    [ "$got" = "$token" ] && break
+    status=$(curl -sS --max-time 10 -o "$work/got" -w '%{http_code}' "$url/token.txt" 2>"$work/curl.err" || true)
+    got=$(cat "$work/got" 2>/dev/null || true)
+    [ "$status" = 200 ] && [ "$got" = "$token" ] && break
     sleep 2
     i=$((i + 1))
 done
-[ "$got" = "$token" ] || die "the file didn't come back through the tunnel"
+if [ "$status" != 200 ] || [ "$got" != "$token" ]; then
+    printf '== Last answer through the tunnel: HTTP %s\n' "${status:-none}"
+    head -c 600 "$work/got" 2>/dev/null | sed 's/^/    /'
+    printf '\n'
+    sed 's/^/    /' "$work/curl.err"
+    printf '== cloudflared output since it registered\n'
+    sed -n '/Registered tunnel connection/,$p' "$log" | sed 's/^/    /'
+    printf '== This machine reaching the test server directly: '
+    curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:$port/token.txt" || true
+    die "the file didn't come back through the tunnel"
+fi
 printf 'Passed: the tunnel registered from Android and served the file.\n'
