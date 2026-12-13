@@ -1,0 +1,95 @@
+# Builds cloudflared for Android (arm64 and x86_64) from Cloudflare's source at
+# the tag in cloudflared.version, then runs the x86_64 build in an emulator and
+# proves a real quick tunnel works from Android. As a control, Cloudflare's
+# plain Linux build runs in the same emulator and should fail its DNS lookups.
+name: cloudflared for Android
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fetch cloudflared source
+        run: |
+          version=$(cat cloudflared.version)
+          git clone --depth 1 --branch "$version" https://github.com/cloudflare/cloudflared.git build/cloudflared-src
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: build/cloudflared-src/go.mod
+          cache: false
+
+      - name: Build
+        run: tools/build_cloudflared.sh "${{ matrix.abi }}" build/cloudflared-src "build/out/${{ matrix.abi }}"
+
+      - name: Check the binary
+        run: |
+          f="build/out/${{ matrix.abi }}/libcloudflared.so"
+          file "$f"
+          ls -l "$f"
+          # Android's dynamic linker, not glibc's, or it won't start on a phone.
+          readelf -l "$f" | grep -q '/system/bin/linker64' || { echo "not linked for Android"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libcloudflared-${{ matrix.abi }}
+          path: build/out/${{ matrix.abi }}/libcloudflared.so
+          if-no-files-found: error
+
+  emulator:
+    name: Tunnel test (Android API ${{ matrix.api }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 30 is the app's minimum; 35 is a current release.
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libcloudflared-x86_64
+          path: build/android
+
+      - name: Fetch Cloudflare's Linux build for the control run
+        run: |
+          version=$(cat cloudflared.version)
+          mkdir -p build/linux
+          curl -fsSL -o build/linux/cloudflared \
+            "https://github.com/cloudflare/cloudflared/releases/download/$version/cloudflared-linux-amd64"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run both builds in the emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          # Exit code 2 = Cloudflare refused the tunnel (rate limit): a warning, not a failure.
+          script: |
+            tools/test_cloudflared_tunnel.sh build/android/libcloudflared.so || [ $? -eq 2 ]
+            tools/test_cloudflared_tunnel.sh build/linux/cloudflared expect-dns-failure || echo "::notice::Cloudflare's Linux build did not fail the way expected; see the log above."
