@@ -22,7 +22,7 @@ fun versionCodeOf(name: String): Int {
 
 android {
     namespace = "tech.rimolde.partydrop"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "tech.rimolde.partydrop"
