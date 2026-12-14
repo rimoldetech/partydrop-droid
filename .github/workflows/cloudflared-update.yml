@@ -1,6 +1,6 @@
 # Daily: when Cloudflare's newest cloudflared is newer than the one in the
-# latest stable release and at least 3 days old, releases the same app with
-# it. The new release's version only adds one to the fourth number
+# latest stable release and a day old (no wait for a security fix, or with
+# "Release now" ticked), releases the same app with it. The new release's version only adds one to the fourth number
 # (v1.0.0.0 -> v1.0.0.1), and it is built from the latest stable release's
 # tag, never from main, so nothing unreleased goes out with it.
 #
@@ -24,6 +24,10 @@ on:
     inputs:
       dry-run:
         description: Build and test only; publish nothing
+        type: boolean
+        default: false
+      release-now:
+        description: Skip the 1-day wait for a new cloudflared (every test still has to pass)
         type: boolean
         default: false
   push:
@@ -76,6 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ steps.dry.outputs.dry }}
+          RELEASE_NOW: ${{ github.event_name == 'workflow_dispatch' && inputs.release-now }}
         run: |
           tools/cloudflared_update_plan.sh | tee -a "$GITHUB_OUTPUT"
           reason=$(sed -n 's/^reason=//p' "$GITHUB_OUTPUT" | tail -n 1)

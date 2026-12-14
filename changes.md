@@ -19,7 +19,7 @@ Reasons for changes: first release.
 
 2026.12.14 - Automatic cloudflared releases
 
-* "cloudflared update" workflow, daily: when Cloudflare's newest cloudflared is newer than the latest release's and 3 days old, it builds the latest release's tag with it, tests it (unit tests, the emulator smoke test, and a real tunnel that must work), tags the next version (fourth number plus one), builds and signs it with the `cloudflared-release` environment (no approval, main only), publishes it as the latest, and opens a bump pull request to main
+* "cloudflared update" workflow, daily: when Cloudflare's newest cloudflared is newer than the latest release's and a day old (no wait when its notes mention a CVE or security, or with "Release now" ticked by hand), it builds the latest release's tag with it, tests it (unit tests, the emulator smoke test, and a real tunnel that must work), tags the next version (fourth number plus one), builds and signs it with the `cloudflared-release` environment (no approval, main only), publishes it as the latest, and opens a bump pull request to main
 * `tools/cloudflared_update_plan.sh` decides whether a release is due; `tools/cloudflared_bump.sh` sets `cloudflared.version` and adds the `changes.md` entry
 * The build, signing, checks, attestation, upload and notes moved into `release-build.yml`, shared by the Release workflow and the cloudflared update workflow
 * The Release workflow refuses a tag whose cloudflared is older than the latest release's, which means a bump pull request isn't merged yet

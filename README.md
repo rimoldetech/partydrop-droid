@@ -67,7 +67,7 @@ The workflow fails with a message, before building anything, if it's run on a br
 
 The "cloudflared update" workflow checks every day for a newer cloudflared and releases the same app with it, with no click from you:
 
-1. It waits until Cloudflare's newest cloudflared is 3 days old, in case they replace it, and skips one marked "do not use".
+1. It waits a day after Cloudflare's newest cloudflared comes out, since they sometimes replace a release the same day or the next, and skips one marked "do not use". There's no wait when Cloudflare's notes mention a CVE or security, or when you run it by hand with "Release now" ticked.
 2. It builds from the latest stable release's tag, never from main, with only `cloudflared.version` changed, so nothing unreleased goes out with it.
 3. It runs the unit tests and the emulator smoke test, and a real quick tunnel from Android has to work. If Cloudflare rate-limits the tunnel test, nothing is released and the next day's run tries again.
 4. It checks the latest release is still the one it built from, so a release you publish meanwhile wins.
@@ -81,6 +81,8 @@ Once, to set it up:
 3. In Settings > Actions > General > Workflow permissions, tick "Allow GitHub Actions to create and approve pull requests", for the bump pull request.
 
 To try it without releasing anything: Actions > cloudflared update > Run workflow, with "Dry run" ticked. It plans, builds and tests the newest cloudflared and stops there.
+
+To release a new cloudflared today without the wait, say for a security fix whose notes don't say so: Actions > cloudflared update > Run workflow, with "Release now" ticked. Every test still has to pass.
 
 ## Where things go
 
