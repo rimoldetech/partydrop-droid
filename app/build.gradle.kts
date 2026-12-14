@@ -7,7 +7,7 @@ plugins {
 }
 
 val appMinSdk = providers.gradleProperty("partydrop.minSdk").get().toInt()
-val appVersionName = providers.gradleProperty("partydrop.versionName").get()
+val appVersionName = fullVersionOf(providers.gradleProperty("partydrop.versionName").get())
 val cloudflaredVersion = rootProject.file("cloudflared.version").readText().trim()
 
 // The release key reaches the build only through these variables, which the
@@ -17,14 +17,24 @@ val releaseKeystore = providers.environmentVariable("PARTYDROP_KEYSTORE").orNull
 val releaseKeystorePassword = providers.environmentVariable("PARTYDROP_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("PARTYDROP_KEY_ALIAS").orNull
 
-// 1.2.3 -> 1020399, 1.2.3-rc4 -> 1020304: an rc always counts as older than its
-// final release, and every release as newer than the one before.
+// Versions have four parts: X.Y.Z is the app, and the fourth counts releases
+// that only bring a newer cloudflared (0 for every release a person makes).
+// gradle.properties holds X.Y.Z; a release passes the tag's full version.
+// So X.Y.Z and X.Y.Z-rcN become X.Y.Z.0 and X.Y.Z.0-rcN.
+fun fullVersionOf(name: String): String =
+    Regex("""^(\d+\.\d+\.\d+)(-rc\d+)?$""").matchEntire(name)
+        ?.let { "${it.groupValues[1]}.0${it.groupValues[2]}" } ?: name
+
+// 1.2.3.4 -> 102030499, 1.2.3.0-rc5 -> 102030005: an rc always counts as older
+// than its final release, and every release as newer than the one before.
+// tools/check_release_apk.sh works this out the same way and checks it.
 fun versionCodeOf(name: String): Int {
-    val m = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?$""").matchEntire(name)
-        ?: error("partydrop.versionName must be X.Y.Z or X.Y.Z-rcN, not $name")
-    val (major, minor, patch, rc) = m.destructured
-    val base = major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
-    return base * 100 + (if (rc.isEmpty()) 99 else rc.toInt())
+    val m = Regex("""^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?$""").matchEntire(name)
+        ?: error("The version must be X.Y.Z.C or X.Y.Z.C-rcN, not $name")
+    val (major, minor, patch, cf, rc) = m.destructured.toList().map { it.toIntOrNull() ?: -1 }
+    require(major in 0..20 && minor in 0..99 && patch in 0..99 && cf in 0..99) { "$name is out of range for a versionCode" }
+    require(rc == -1 || rc in 1..98) { "$name: rc must be 1 to 98" }
+    return major * 100_000_000 + minor * 1_000_000 + patch * 10_000 + cf * 100 + (if (rc == -1) 99 else rc)
 }
 
 android {

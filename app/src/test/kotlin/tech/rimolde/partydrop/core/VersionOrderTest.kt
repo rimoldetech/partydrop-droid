@@ -28,10 +28,30 @@ class VersionOrderTest {
 
     @Test fun unreadableIsNeverNewer() {
         check("1.3", "1.2.0", false)
-        check("1.3.0.1", "1.2.0", false)
+        check("1.3.0.1.2", "1.2.0", false)
         check("latest", "1.2.0", false)
         check("1.3.0", "junk", false)
     }
 
-    @Test fun stripsTestSuffix() = assertEquals("0.1.0", VersionOrder.release("0.1.0-test"))
+    @Test fun fourthPartCountsCloudflaredReleases() {
+        check("1.0.0.1", "1.0.0.0", true)
+        check("1.0.0.1", "1.0.0", true)
+        check("1.0.0.0", "1.0.0", false)
+        check("1.0.0", "1.0.0.0", false)
+        check("1.0.0.10", "1.0.0.9", true)
+        check("v1.0.1.0", "1.0.0.3", true)
+        check("1.0.0.3", "1.0.1.0", false)
+    }
+
+    @Test fun rcAgainstCloudflaredReleases() {
+        // Testing 1.0.1's rc while a cloudflared-only 1.0.0.1 comes out:
+        // the rc stays newer, so nobody is moved backwards.
+        check("1.0.0.1", "1.0.1.0-rc1", false)
+        check("1.0.1.0-rc1", "1.0.0.1", true)
+        check("1.0.1.0", "1.0.1.0-rc2", true)
+        check("1.0.0.0-rc1", "1.0.0.0", false)
+        check("1.0.0.0", "1.0.0.0-rc1", true)
+    }
+
+    @Test fun stripsTestSuffix() = assertEquals("1.0.0.0", VersionOrder.release("1.0.0.0-test"))
 }

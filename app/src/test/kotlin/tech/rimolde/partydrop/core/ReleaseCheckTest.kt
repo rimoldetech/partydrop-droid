@@ -8,10 +8,10 @@ import org.junit.Test
 
 class ReleaseCheckTest {
     private val release = Release(
-        "v1.1.0",
+        "v1.1.0.1",
         listOf(
-            Release.Asset("partydrop-1.1.0-arm64-v8a.apk", "https://x/arm", "sha256:00"),
-            Release.Asset("partydrop-1.1.0-x86_64.apk", "https://x/x86", "sha256:00"),
+            Release.Asset("partydrop-1.1.0.1-arm64-v8a.apk", "https://x/arm", "sha256:00"),
+            Release.Asset("partydrop-1.1.0.1-x86_64.apk", "https://x/x86", "sha256:00"),
         ),
     )
 
@@ -23,9 +23,11 @@ class ReleaseCheckTest {
     }
 
     @Test fun newerAppAnnounced() {
-        assertEquals("1.1.0", ReleaseCheck.newerApp("1.0.0", release))
-        assertEquals("1.1.0", ReleaseCheck.newerApp("1.1.0-rc2-test", release))
-        assertNull(ReleaseCheck.newerApp("1.1.0", release))
+        assertEquals("1.1.0.1", ReleaseCheck.newerApp("1.0.0.0", release))
+        assertEquals("1.1.0.1", ReleaseCheck.newerApp("1.1.0.0-test", release))
+        assertEquals("1.1.0.1", ReleaseCheck.newerApp("1.1.0.0-rc2-test", release))
+        assertNull(ReleaseCheck.newerApp("1.1.0.1", release))
+        assertNull(ReleaseCheck.newerApp("1.2.0.0-rc1", release))
     }
 
     @Test fun picksTheApkForThisCpu() {

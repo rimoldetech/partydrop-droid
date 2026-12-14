@@ -2,7 +2,7 @@
 
 partydrop for Android turns a phone into a temporary [copyparty](https://github.com/9001/copyparty) file server, with the same options as the [partydrop scripts](https://github.com/rimoldetech/partydrop) and an optional Cloudflare quick tunnel. It's for quick transfers between a phone and whoever is nearby, with nothing to install on their side.
 
-IT'S EARLY. 1.0.0 is in release candidates.
+IT'S EARLY. 1.0.0.0 is in release candidates.
 
 ## What you need
 
@@ -12,9 +12,11 @@ IT'S EARLY. 1.0.0 is in release candidates.
 
 ## Installing
 
+Versions have four numbers. The first three are the app itself. The fourth goes up when a release only brings a newer cloudflared, so 1.0.0.1 is the same app as 1.0.0.0 with a newer tunnel. A fix or a feature resets it: 1.0.1.0.
+
 Download the APK for your phone from the [Releases](https://github.com/rimoldetech/partydrop-droid/releases) page: `arm64-v8a` for nearly every phone, `x86_64` for an emulator or x86 device. Open it on the phone and allow installs from whichever app opened it. Release candidates are marked as pre-releases.
 
-Each APK comes with a signed build provenance attestation, so you can check it was built by this repo's Release workflow: `gh attestation verify partydrop-1.0.0-arm64-v8a.apk --repo rimoldetech/partydrop-droid`
+Each APK comes with a signed build provenance attestation, so you can check it was built by this repo's Release workflow: `gh attestation verify partydrop-1.0.0.0-arm64-v8a.apk --repo rimoldetech/partydrop-droid`
 
 ## Installing a test build
 
@@ -51,8 +53,8 @@ The key never touches the repo or branch builds. Test builds use the throwaway `
 
 ### Every release
 
-1. Check that `partydrop.versionName` in `gradle.properties` is the version you're releasing, without any `-rcN`: `1.0.0` for both `v1.0.0-rc1` and `v1.0.0`. Change it on main first if it isn't, since the Release workflow refuses a tag that doesn't match.
-2. Go to Releases, draft a new release, create a new tag there (like `v1.0.0-rc1`) on main, and publish it. Tick "Set as a pre-release" for an rc, since the app only announces full releases.
+1. Check that `partydrop.versionName` in `gradle.properties` is the app version you're releasing: three numbers, no `-rcN`. `1.0.0` is right for `v1.0.0.0-rc1` and `v1.0.0.0`. Change it on main first if it isn't, since the Release workflow refuses a tag that doesn't match.
+2. Go to Releases, draft a new release, create a new tag there on main, and publish it. Releases you make end in `.0`, like `v1.0.0.0-rc1` or `v1.0.1.0`; `.1` and up are kept for cloudflared-only releases. Tick "Set as a pre-release" for an rc, since the app only announces full releases.
 3. Go to Actions, click the Release workflow, click Run workflow, pick that tag under "Use workflow from", and run it.
 4. Approve the `release` environment when it asks.
 5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
