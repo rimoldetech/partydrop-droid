@@ -1,5 +1,16 @@
 # Changes
 
+2026.12.13 - Four-part versions
+
+* Versions are X.Y.Z.C: X.Y.Z is the app, and C counts releases that only bring a newer cloudflared. Releases made by hand end in .0, so the first is 1.0.0.0
+* `gradle.properties` keeps the three-part app version; builds show four parts (test builds `1.0.0.0-test`, releases the tag's version)
+* New versionCode: X*10^8 + Y*10^6 + Z*10^4 + C*100 + rc (99 for a final), so a cloudflared-only release sits above its app release and below the next app version's rcs
+* The update check compares four parts, and treats a three-part version as .0
+* The Release workflow takes `vX.Y.Z.0` or `vX.Y.Z.0-rcN` and refuses .1 and up, which are for cloudflared-only releases
+* `tools/check_release_apk.sh` also checks the versionCode against the version
+
+Reasons for changes: so a cloudflared-only release is easy to tell from one made by a person, and shows the app itself didn't change. Done before the first release so 1.0.0.0 is the first version anyone installs.
+
 2026.12.13 - Release workflow: unit test task
 
 * The Release workflow runs `testArm64DebugUnitTest`: AGP 9 only makes unit tests for the debug build, so `testArm64ReleaseUnitTest` didn't exist

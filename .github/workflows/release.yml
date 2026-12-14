@@ -32,17 +32,25 @@ jobs:
             exit 1
           fi
 
+      # Versions are X.Y.Z.C: X.Y.Z is the app, C counts releases that only
+      # bring a newer cloudflared. Releases made by hand always end in .0.
       - name: Tag must match the app's version
         run: |
           version=${GITHUB_REF_NAME#v}
-          case $version in
-            [0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "::error::Tag '$GITHUB_REF_NAME' isn't vX.Y.Z or vX.Y.Z-rcN."; exit 1 ;;
-          esac
-          base=${version%%-*}
+          if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$'; then
+            echo "::error::Tag '$GITHUB_REF_NAME' isn't vX.Y.Z.0 or vX.Y.Z.0-rcN."
+            exit 1
+          fi
+          plain=${version%%-*}
+          base=${plain%.*}
+          cf=${plain##*.}
+          if [ "$cf" != 0 ]; then
+            echo "::error::Tag $GITHUB_REF_NAME ends in .$cf. Releases made by hand end in .0, like v$base.0; .1 and up are for cloudflared-only releases."
+            exit 1
+          fi
           want=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
           if [ "$base" != "$want" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME is for $base, but gradle.properties says $want. Bump partydrop.versionName first, or tag v$want."
+            echo "::error::Tag $GITHUB_REF_NAME is for $base, but gradle.properties says $want. Bump partydrop.versionName first, or tag v$want.0."
             exit 1
           fi
 

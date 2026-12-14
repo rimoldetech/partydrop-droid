@@ -65,7 +65,7 @@ jobs:
           PARTYDROP_KEY_ALIAS: test
         run: |
           # An rc version, the same way the Release workflow passes one.
-          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)-rc1
+          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties).0-rc1
           ./gradlew --no-daemon -Ppartydrop.versionName="$version" :app:assembleRelease
           for apk in app/build/outputs/apk/*/release/*.apk; do
             tools/check_release_apk.sh "$apk" "$version" allow-test-key
@@ -81,7 +81,7 @@ jobs:
       - name: Name the APKs
         run: |
           mkdir -p build/apk
-          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties)
+          version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties).0
           cp app/build/outputs/apk/arm64/debug/app-arm64-debug.apk "build/apk/partydrop-test-$version-arm64-v8a.apk"
           cp app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk "build/apk/partydrop-test-$version-x86_64.apk"
           ls -l build/apk

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks a release APK before it goes anywhere: it is the real app's package
-# (not the test one), it has the version asked for, it is signed and the
-# signature verifies, and it isn't signed with the test key in this repo.
+# (not the test one), it has the version asked for and the versionCode that
+# version should get, it is signed and the signature verifies, and it isn't
+# signed with the test key in this repo.
 # Prints the signing certificate's SHA-256.
 #
 # Usage: tools/check_release_apk.sh APK VERSION [allow-test-key]
@@ -38,6 +39,15 @@ name=$(printf '%s\n' "$badging" | sed -n "s/^package: .*versionName='\([^']*\)'.
 [ "$pkg" = tech.rimolde.partydrop ] || die "package is '$pkg', not tech.rimolde.partydrop"
 [ "$name" = "$version" ] || die "versionName is '$name', not $version"
 
+# The same formula as app/build.gradle.kts: X.Y.Z.C-rcN ->
+# X*10^8 + Y*10^6 + Z*10^4 + C*100 + N, with 99 in place of N for a final.
+[[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)(-rc([0-9]+))?$ ]] ||
+	die "version $version isn't X.Y.Z.C or X.Y.Z.C-rcN"
+rc=${BASH_REMATCH[6]:-99}
+want_code=$((10#${BASH_REMATCH[1]} * 100000000 + 10#${BASH_REMATCH[2]} * 1000000 + 10#${BASH_REMATCH[3]} * 10000 + 10#${BASH_REMATCH[4]} * 100 + 10#$rc))
+code=$(printf '%s\n' "$badging" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")
+[ "$code" = "$want_code" ] || die "versionCode is '$code', but $version should be $want_code"
+
 certs=$("$apksigner" verify --print-certs "$apk") || die "signature does not verify"
 # The wording before it varies by apksigner version and signature scheme
 # ("Signer #1 certificate", "V2 Signer: certificate", ...).
@@ -54,4 +64,4 @@ if [ "$cert" = "$test_cert" ] && [ "$allow_test" != allow-test-key ]; then
 	die "signed with the test key, not the release key"
 fi
 
-printf '%s: %s %s, certificate SHA-256 %s\n' "$(basename -- "$apk")" "$pkg" "$name" "$cert"
+printf '%s: %s %s (versionCode %s), certificate SHA-256 %s\n' "$(basename -- "$apk")" "$pkg" "$name" "$code" "$cert"
