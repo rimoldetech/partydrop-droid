@@ -21,7 +21,11 @@ class StartTunnel(private val files: AppFiles, private val log: LogFile) {
         log.info(Constants.TERMS_NOTICE)
         val bin = files.cloudflared
         if (!bin.isFile) return Result.Failed("cloudflared isn't in this build of the app.")
-        files.cloudflaredConfig.writeText("no-autoupdate: true\n")
+        // HTTP/2 over TCP, not cloudflared's default QUIC over UDP. On phones,
+        // QUIC through the tunnel stalls under load (Android won't let an app
+        // raise its UDP buffers, and mobile networks are hard on UDP), and
+        // browsers then drop upload chunks part way.
+        files.cloudflaredConfig.writeText("no-autoupdate: true\nprotocol: http2\n")
 
         val pb = ProcessBuilder(
             bin.path, "tunnel",

@@ -35,6 +35,8 @@ Test builds install as "partydrop test" (`tech.rimolde.partydrop.test`), next to
 
 Settings has every option the scripts have as flags: tunnel, only this phone, port, offline, copy login, reuse login, and your own copyparty settings. The Log screen is copyparty's and cloudflared's output, live.
 
+The tunnel goes over the phone's internet connection, so on mobile data everything sent through it, both ways, counts against your plan. The app says so on the Home screen when that's the case. Sharing on Wi-Fi or your own hotspot without the tunnel doesn't use data.
+
 Some phones stop background apps on their own. If the server dies with the screen off, let partydrop ignore battery optimization when it asks, and see https://dontkillmyapp.com for your phone's maker.
 
 ## Making a release

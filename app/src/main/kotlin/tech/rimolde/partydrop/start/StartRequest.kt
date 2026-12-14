@@ -11,6 +11,12 @@ data class StartRequest(
     val offline: Boolean,
     val copyLogin: Boolean,
     val reuseLogin: Boolean,
+    /**
+     * After a security advisory stop: go online for copyparty this once, even
+     * with Offline on, and only carry on with a newer copyparty. The scripts
+     * do the same when you answer yes to their update question.
+     */
+    val updateCopyparty: Boolean = false,
 ) {
     fun putInto(intent: Intent): Intent = intent.apply {
         putExtra(FOLDER, folder)
@@ -20,6 +26,7 @@ data class StartRequest(
         putExtra(OFFLINE, offline)
         putExtra(COPY_LOGIN, copyLogin)
         putExtra(REUSE_LOGIN, reuseLogin)
+        putExtra(UPDATE_COPYPARTY, updateCopyparty)
     }
 
     companion object {
@@ -30,6 +37,7 @@ data class StartRequest(
         private const val OFFLINE = "offline"
         private const val COPY_LOGIN = "copyLogin"
         private const val REUSE_LOGIN = "reuseLogin"
+        private const val UPDATE_COPYPARTY = "updateCopyparty"
 
         fun from(intent: Intent, defaultPort: Int): StartRequest = StartRequest(
             folder = intent.getStringExtra(FOLDER).orEmpty(),
@@ -39,6 +47,7 @@ data class StartRequest(
             offline = intent.getBooleanExtra(OFFLINE, false),
             copyLogin = intent.getBooleanExtra(COPY_LOGIN, true),
             reuseLogin = intent.getBooleanExtra(REUSE_LOGIN, false),
+            updateCopyparty = intent.getBooleanExtra(UPDATE_COPYPARTY, false),
         )
     }
 }

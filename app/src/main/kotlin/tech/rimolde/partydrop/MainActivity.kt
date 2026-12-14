@@ -41,6 +41,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import tech.rimolde.partydrop.core.Connection
+import tech.rimolde.partydrop.core.DataWarning
+import tech.rimolde.partydrop.net.ConnectionType
 import tech.rimolde.partydrop.service.LoginClipboard
 import tech.rimolde.partydrop.service.ServerService
 import tech.rimolde.partydrop.settings.Settings
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
         var update by remember { mutableStateOf<AppUpdateInfo?>(null) }
         var copypartyVersion by remember { mutableStateOf<String?>(null) }
         var startedOnce by remember { mutableStateOf(false) }
+        var connection by remember { mutableStateOf(Connection.UNMETERED) }
         val log = remember { LogFile(files.log) }
 
         fun change(s: Settings) {
@@ -98,6 +102,7 @@ class MainActivity : ComponentActivity() {
             while (true) {
                 state = withContext(Dispatchers.IO) { ServerState.current(this@MainActivity, files.serverState) }
                 if (state.phase == ServerState.Phase.RUNNING) startedOnce = true
+                connection = ConnectionType.current(this@MainActivity)
                 copypartyVersion = withContext(Dispatchers.IO) { files.copypartyTag() }
                 delay(1000)
             }
@@ -121,6 +126,7 @@ class MainActivity : ComponentActivity() {
                 }
                 startServer(settings)
             },
+            updateAndStart = { startServer(settings, updateCopyparty = true) },
             stop = { stopServer() },
             pickFolder = openPicker,
             grantAllFiles = { openAllFilesSettings() },
@@ -162,6 +168,11 @@ class MainActivity : ComponentActivity() {
                             showBatteryCard = startedOnce && !settings.batteryAsked && !ignoringBatteryOptimization(),
                             update = update,
                             offerInstall = settings.downloadUpdates,
+                            // While running, whether it got a tunnel; otherwise the setting.
+                            dataWarning = DataWarning.text(
+                                tunnel = if (state.phase == ServerState.Phase.RUNNING) state.tunnelUrl != null else settings.tunnel,
+                                connection = connection,
+                            ),
                             actions = actions,
                         )
                         Screen.LOG -> LogScreen(log, ::copyText, ::share)
@@ -211,9 +222,9 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun startServer(settings: Settings) {
+    private fun startServer(settings: Settings, updateCopyparty: Boolean = false) {
         val intent = Intent(this, ServerService::class.java).setAction(ServerService.ACTION_START)
-        startForegroundService(settings.startRequest().putInto(intent))
+        startForegroundService(settings.startRequest().copy(updateCopyparty = updateCopyparty).putInto(intent))
     }
 
     private fun stopServer() {

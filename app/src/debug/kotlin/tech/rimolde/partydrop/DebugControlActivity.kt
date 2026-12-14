@@ -25,6 +25,7 @@ class DebugControlActivity : Activity() {
                     offline = intent.getBooleanExtra("offline", false),
                     copyLogin = false,
                     reuseLogin = intent.getBooleanExtra("reuseLogin", false),
+                    updateCopyparty = intent.getBooleanExtra("updateCopyparty", false),
                 )
                 startForegroundService(req.putInto(service.setAction(ServerService.ACTION_START)))
             }

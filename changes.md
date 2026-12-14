@@ -7,14 +7,24 @@
 * Home screen with Start and Stop, links and QR codes for the tunnel and for this network, and the login to copy or share. The notification has Stop and Copy login too
 * Its own folder picker, so the top of internal storage, Download and SD cards can be shared, and New folder makes one. The app never makes a folder by itself
 * Live Log screen in colour: copyparty's own colours, and the scripts' colours for the app's lines (info cyan, success green, "Warning:" yellow, "Error:" red). Copy all and Share give plain text
-* Downloads the latest copyparty on each start unless Offline is on, checked against GitHub's sha256. Stops with a link to the advisory when copyparty reports a known security problem, the same as the scripts
-* Bundles cloudflared 2026.12.0, built for Android from Cloudflare's unmodified source
+* Downloads the latest copyparty on each start unless Offline is on, checked against GitHub's sha256. Stops with a link to the advisory when copyparty reports a known security problem, and "Update and start" fetches the fixed copyparty even with Offline on, the same as the scripts
+* Bundles cloudflared 2026.12.0, built for Android from Cloudflare's unmodified source. The tunnel uses HTTP/2, which holds up better on phones than cloudflared's default QUIC
+* Warns on the Home screen and in the Log when the tunnel is on over mobile data or a metered Wi-Fi, since everything through the tunnel counts against the data plan
 * System, light or dark theme, with Material You colours as an option
 * Says when a new version is out, with a link. With "Download and install updates" on (off by default, so Obtainium users can leave it off), it offers the APK too
 * Four-part versions: the fourth number goes up for releases that only bring a newer cloudflared
 * APKs for arm64-v8a (nearly every phone) and x86_64 (emulators; largely untested on real hardware), each with a signed build provenance attestation
 
 Reasons for changes: first release.
+
+2026.12.13 - Tunnel uploads, advisory with Offline on, mobile data warning
+
+* The tunnel uses HTTP/2 (`protocol: http2`) instead of QUIC. Through QUIC, uploads to the phone stalled and the browser dropped chunks part way ("client d/c during binary post", "Incoming request ended abruptly")
+* After a security advisory stop, "Update and start" goes online once for copyparty even with Offline on, and only starts with a newer copyparty. If none is out yet it says the fix may not be released, instead of looping on "start again". The advisory message says when Offline is on
+* "Watch your data" notice on Home, and a warning in the Log at start, when the tunnel is on over mobile data or a metered Wi-Fi
+* Smoke test: a fake advisory served to the emulator checks the advisory stop and Update and start; the tunnel must register over http2, and a 32 MB upload goes through it
+
+Reasons for changes: found testing 1.0.0.0-rc1.
 
 2026.12.13 - Release notes from changes.md
 
