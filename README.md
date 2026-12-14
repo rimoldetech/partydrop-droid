@@ -2,8 +2,6 @@
 
 partydrop for Android turns a phone into a temporary [copyparty](https://github.com/9001/copyparty) file server, with the same options as the [partydrop scripts](https://github.com/rimoldetech/partydrop) and an optional Cloudflare quick tunnel. It's for quick transfers between a phone and whoever is nearby, with nothing to install on their side.
 
-IT'S EARLY. 1.0.0.0 is in release candidates.
-
 ## What you need
 
 - Android 11 or newer
