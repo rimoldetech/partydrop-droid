@@ -1,0 +1,317 @@
+# Daily: when Cloudflare's newest cloudflared is newer than the one in the
+# latest stable release and at least 3 days old, releases the same app with
+# it. The new release's version only adds one to the fourth number
+# (v1.0.0.0 -> v1.0.0.1), and it is built from the latest stable release's
+# tag, never from main, so nothing unreleased goes out with it.
+#
+# Steps: plan, build and test with the new cloudflared (a real tunnel must
+# work), check the latest release hasn't changed, tag and draft the release,
+# build it with the shared release build, publish it as the latest, and open
+# a pull request bumping cloudflared on main.
+#
+# Signing uses the "cloudflared-release" environment: the same key secrets as
+# "release", no approval, and only usable from main. See the README.
+#
+# Run it by hand from Actions with "Dry run" ticked to build and test the
+# newest cloudflared without publishing anything. Pushes to claude/ branches
+# that change this file are always dry runs.
+name: cloudflared update
+
+on:
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build and test only; publish nothing
+        type: boolean
+        default: false
+  push:
+    branches: ['claude/**']
+    paths:
+      - .github/workflows/cloudflared-update.yml
+      - tools/cloudflared_update_plan.sh
+      - tools/cloudflared_bump.sh
+
+permissions:
+  contents: read
+
+# One at a time, so two runs can't release the same version.
+concurrency:
+  group: cloudflared-update
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Is a cloudflared release due?
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.plan.outputs.go }}
+      dry: ${{ steps.dry.outputs.dry }}
+      base: ${{ steps.plan.outputs.base }}
+      tag: ${{ steps.plan.outputs.tag }}
+      new: ${{ steps.plan.outputs.new }}
+      old: ${{ steps.plan.outputs.old }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - id: dry
+        env:
+          INPUT_DRY: ${{ inputs.dry-run }}
+        run: |
+          # Only a scheduled run, or a hand run on main without the box ticked,
+          # can publish.
+          dry=true
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            case $GITHUB_EVENT_NAME in
+              schedule) dry=false ;;
+              workflow_dispatch) [ "$INPUT_DRY" = true ] || dry=false ;;
+            esac
+          fi
+          echo "dry=$dry" >>"$GITHUB_OUTPUT"
+
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ steps.dry.outputs.dry }}
+        run: |
+          tools/cloudflared_update_plan.sh | tee -a "$GITHUB_OUTPUT"
+          reason=$(sed -n 's/^reason=//p' "$GITHUB_OUTPUT" | tail -n 1)
+          echo "$reason" >>"$GITHUB_STEP_SUMMARY"
+          echo "::notice::$reason"
+
+  cloudflared:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    uses: ./.github/workflows/cloudflared-build.yml
+    with:
+      ref: ${{ needs.plan.outputs.base }}
+      cloudflared-version: ${{ needs.plan.outputs.new }}
+
+  build:
+    name: Test build
+    needs: [plan, cloudflared]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.base }}
+
+      - name: Use the new cloudflared
+        env:
+          NEW: ${{ needs.plan.outputs.new }}
+        run: printf '%s\n' "$NEW" >cloudflared.version
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libcloudflared-arm64-v8a
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libcloudflared-x86_64
+          path: app/src/main/jniLibs/x86_64
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64DebugUnitTest; }
+
+      - name: Build the test APK
+        run: ./gradlew --no-daemon :app:assembleX86_64Debug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cloudflared-update-test-x86_64
+          path: app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk
+          if-no-files-found: error
+
+  tunnel:
+    name: Tunnel test (Android API 35)
+    needs: [plan, cloudflared]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.base }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: libcloudflared-x86_64
+          path: build/android
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Unlike branch builds, a refused tunnel (exit 2, Cloudflare's rate
+      # limit) fails this: nothing is released without a tunnel that worked.
+      # Tomorrow's run tries again.
+      - name: A real quick tunnel from Android
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: tools/test_cloudflared_tunnel.sh build/android/libcloudflared.so
+
+  smoke:
+    name: Smoke test (Android API ${{ matrix.api }})
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.base }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cloudflared-update-test-x86_64
+          path: build/apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start the app's server and use it
+        uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: tools/test_app_smoke.sh build/apk/app-x86_64-debug.apk
+
+  tag:
+    name: Tag and draft the release
+    needs: [plan, tunnel, smoke]
+    if: needs.plan.outputs.dry == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      BASE: ${{ needs.plan.outputs.base }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      NEW: ${{ needs.plan.outputs.new }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.base }}
+          fetch-depth: 0
+
+      # If you published a release while this ran, its own plan is out of
+      # date. Stop; tomorrow's run plans from the new one.
+      - name: The latest release must still be the one this built from
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$BASE" ]; then
+            echo "::error::The latest release changed from $BASE to $latest while this ran. Nothing was released; the next run plans from $latest."
+            exit 1
+          fi
+
+      - name: Commit the new cloudflared on top of the release and tag it
+        run: |
+          tools/cloudflared_bump.sh "$NEW" "$TAG" "$BASE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "cloudflared $NEW (${TAG#v})"
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      # A draft until it is built and attached, so nobody sees a release
+      # without APKs. The shared release build fills in the title and notes.
+      - name: Draft the release
+        run: gh release create "$TAG" --verify-tag --draft --title "partydrop for Android ${TAG#v}" --notes "Building."
+
+  release:
+    needs: [plan, tag]
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
+      environment: cloudflared-release
+    secrets: inherit
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+  publish:
+    name: Publish and open the bump pull request
+    needs: [plan, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BASE: ${{ needs.plan.outputs.base }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      NEW: ${{ needs.plan.outputs.new }}
+      OLD: ${{ needs.plan.outputs.old }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Publish as the latest release
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$BASE" ]; then
+            echo "::error::The latest release changed from $BASE to $latest while this ran, so $TAG stays a draft. Publish or delete it by hand."
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false --latest
+          echo "Released $TAG with cloudflared $NEW: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >>"$GITHUB_STEP_SUMMARY"
+
+      # So the next release you make from main keeps the newer cloudflared.
+      # The Release workflow refuses a tag with an older one.
+      - name: Open the bump pull request
+        run: |
+          branch="cloudflared-$NEW"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "::notice::$branch already exists; not opening another pull request."
+            exit 0
+          fi
+          if [ "$(tr -d '[:space:]' <cloudflared.version)" = "$NEW" ]; then
+            echo "::notice::main already has cloudflared $NEW."
+            exit 0
+          fi
+          tools/cloudflared_bump.sh "$NEW" "$TAG" "$BASE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "$branch"
+          git commit -q -am "cloudflared $NEW, as released in ${TAG#v}"
+          git push -q origin "$branch"
+          body="$TAG was released with cloudflared $NEW (was $OLD), built from $BASE. This brings main up to the same cloudflared, with the same changes.md entry, so the next release from main keeps it. The Release workflow refuses a tag with an older cloudflared until this is merged.
+
+          Pull requests opened by a workflow don't start other workflows. To run the usual checks on this one, close and reopen it."
+          if ! gh pr create --base main --head "$branch" --title "cloudflared $NEW (released in ${TAG#v})" --body "$body"; then
+            echo "::warning::Could not open the pull request; the branch $branch is pushed, so open it by hand. To let workflows open pull requests: Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests."
+          fi

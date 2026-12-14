@@ -63,6 +63,25 @@ The key never touches the repo or branch builds. Test builds use the throwaway `
 
 The workflow fails with a message, before building anything, if it's run on a branch, if the tag has no release yet, if the release's pre-release box doesn't match the tag, if the tag doesn't match `gradle.properties`, or if `changes.md` has no entry for the version. It also fails if the key secrets are missing. A rerun on the same tag replaces the APKs.
 
+### cloudflared releases
+
+The "cloudflared update" workflow checks every day for a newer cloudflared and releases the same app with it, with no click from you:
+
+1. It waits until Cloudflare's newest cloudflared is 3 days old, in case they replace it, and skips one marked "do not use".
+2. It builds from the latest stable release's tag, never from main, with only `cloudflared.version` changed, so nothing unreleased goes out with it.
+3. It runs the unit tests and the emulator smoke test, and a real quick tunnel from Android has to work. If Cloudflare rate-limits the tunnel test, nothing is released and the next day's run tries again.
+4. It checks the latest release is still the one it built from, so a release you publish meanwhile wins.
+5. It tags the new version (`v1.0.0.0` becomes `v1.0.0.1`) with a `changes.md` entry, builds and signs it with the shared release build, and publishes it as the latest release.
+6. It opens a pull request bringing main to the same cloudflared. Merge it: the Release workflow refuses a tag whose cloudflared is older than the latest release's.
+
+Once, to set it up:
+
+1. In Settings > Environments, make an environment named `cloudflared-release`. Leave "Required reviewers" off, since it runs unattended. Under "Deployment branches and tags", pick "Selected branches and tags" and add the branch `main`, so only workflows that are on main can use it.
+2. Add the same three secrets as the `release` environment: `PARTYDROP_KEYSTORE_BASE64`, `PARTYDROP_KEYSTORE_PASSWORD` and `PARTYDROP_KEY_ALIAS`. Same key, so its releases update the app like yours do.
+3. In Settings > Actions > General > Workflow permissions, tick "Allow GitHub Actions to create and approve pull requests", for the bump pull request.
+
+To try it without releasing anything: Actions > cloudflared update > Run workflow, with "Dry run" ticked. It plans, builds and tests the newest cloudflared and stops there.
+
 ## Where things go
 
 Everything the app writes lives in its private storage: copyparty, its config, the login, the database and thumbnails. Nothing gets written to the shared folder except what people upload. Clearing the app's storage resets it all.

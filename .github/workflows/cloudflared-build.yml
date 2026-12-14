@@ -6,6 +6,15 @@ name: cloudflared build
 
 on:
   workflow_call:
+    inputs:
+      ref:
+        description: The git ref to build from; empty for the one the run is on.
+        type: string
+        default: ''
+      cloudflared-version:
+        description: Build this cloudflared version in place of the one in cloudflared.version.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -20,6 +29,14 @@ jobs:
         abi: [arm64-v8a, x86_64]
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Use the cloudflared version asked for
+        if: inputs.cloudflared-version != ''
+        env:
+          VERSION: ${{ inputs.cloudflared-version }}
+        run: printf '%s\n' "$VERSION" >cloudflared.version
 
       - id: cache
         uses: actions/cache@v6

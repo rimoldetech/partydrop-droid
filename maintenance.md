@@ -17,17 +17,17 @@ Every couple of months, go through both halves: the app's build tools, then clou
 
 ## cloudflared
 
-Whenever Cloudflare puts out a cloudflared release, or at least every couple of months:
+The "cloudflared update" workflow does this by itself every day (see "cloudflared releases" in the README). What's left for you:
 
-1. See whether there's a newer cloudflared: https://github.com/cloudflare/cloudflared/releases
-2. Skip any release Cloudflare marks "Do not use", and wait a few days after a new one in case they replace it.
-3. Put the new tag in `cloudflared.version`, on a branch.
-4. Push the branch. The "cloudflared for Android" workflow builds it for arm64 and x86_64 and runs a real tunnel in the emulator on Android 11 (API 30) and Android 15 (API 35). The "app" workflow picks up the same build.
-5. Read the emulator job's log, not just the green tick:
-    - "Passed: the tunnel registered from Android and served the file." is the real pass.
-    - A "Cloudflare refused the quick tunnel (rate limit)" warning means the tunnel itself went untested. Run the workflow again later.
-    - The control run should say "As expected: this build looked for DNS at localhost and failed." If Cloudflare's Linux build ever starts working on Android, building our own may no longer be needed.
-6. Merge it.
+1. When a cloudflared release comes out, merge the bump pull request the workflow opens.
+2. Glance at the run every so often. A run that waits or finds nothing new is green with a one-line note saying so. A red run means a test failed (often Cloudflare's rate limit on the tunnel test, which the next day's run retries) or a step needs you, and its error says which.
+3. If cloudflared's build itself changes, the run fails before anything is tagged. Fix it on a branch: put the new version in `cloudflared.version`, push, and read the "cloudflared for Android" run as below. Merging that also lets the next daily run release it.
+
+Reading the "cloudflared for Android" emulator job's log, not just the green tick:
+
+- "Passed: the tunnel registered from Android and served the file." is the real pass.
+- A "Cloudflare refused the quick tunnel (rate limit)" warning means the tunnel itself went untested. Run the workflow again later.
+- The control run should say "As expected: this build looked for DNS at localhost and failed." If Cloudflare's Linux build ever starts working on Android, building our own may no longer be needed.
 
 ### If the cloudflared build breaks
 
