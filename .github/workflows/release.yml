@@ -1,5 +1,5 @@
-# Builds the release APKs from a tag and attaches them to that tag's GitHub
-# release. Run it by hand on the tag (Actions > Release > Run workflow > Use
+# Builds the release APKs from a tag, attaches them to that tag's GitHub
+# release, and writes the release notes from changes.md. Run it by hand on the tag (Actions > Release > Run workflow > Use
 # workflow from > Tags), after drafting and publishing the release on GitHub.
 #
 # The signing key lives only in the "release" environment's secrets, which
@@ -27,8 +27,20 @@ jobs:
             echo "::error::Run this on a tag, not the branch '$GITHUB_REF_NAME': Run workflow > Use workflow from > Tags."
             exit 1
           fi
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if ! marked=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease 2>/dev/null); then
             echo "::error::There's no GitHub release for $GITHUB_REF_NAME yet. Draft and publish it first, then run this again."
+            exit 1
+          fi
+          case $GITHUB_REF_NAME in
+            *-rc*) want=true ;;
+            *) want=false ;;
+          esac
+          if [ "$want" = true ] && [ "$marked" != true ]; then
+            echo "::error::$GITHUB_REF_NAME is a release candidate, but its GitHub release isn't marked as a pre-release. Tick 'Set as a pre-release' and run this again."
+            exit 1
+          fi
+          if [ "$want" = false ] && [ "$marked" = true ]; then
+            echo "::error::$GITHUB_REF_NAME is a final release, but its GitHub release is marked as a pre-release. Untick it and run this again."
             exit 1
           fi
 
@@ -54,6 +66,14 @@ jobs:
             exit 1
           fi
 
+      # Before anything is built: the release notes come from this entry.
+      - name: changes.md must have an entry for this version
+        run: |
+          if ! tools/release_notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" >/dev/null; then
+            echo "::error::changes.md has no entry for ${GITHUB_REF_NAME#v} (without any -rcN). Add one like '2026.12.13 - 1.0.0.0, what changed' on main, then move the tag."
+            exit 1
+          fi
+
   cloudflared:
     needs: check
     uses: ./.github/workflows/cloudflared-build.yml
@@ -69,6 +89,9 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          # All tags, for the release notes' link to the previous release.
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v8
         with:
@@ -142,3 +165,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" build/release/*.apk --clobber
+
+      - name: Release notes from changes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/release_notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --title "partydrop for Android ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
