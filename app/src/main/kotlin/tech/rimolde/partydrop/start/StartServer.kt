@@ -3,6 +3,8 @@ package tech.rimolde.partydrop.start
 import android.content.Context
 import tech.rimolde.partydrop.BuildConfig
 import tech.rimolde.partydrop.Constants
+import tech.rimolde.partydrop.core.DataWarning
+import tech.rimolde.partydrop.net.ConnectionType
 import tech.rimolde.partydrop.core.LanAddresses
 import tech.rimolde.partydrop.core.Login
 import tech.rimolde.partydrop.core.LoginMaker
@@ -54,8 +56,12 @@ class StartServer(
             return fail(it)
         }
 
-        set(state.copy(message = if (req.offline) "Using the copyparty already downloaded" else "Checking for a newer copyparty"))
-        CheckCopyparty(files, log).run(req.offline)?.let { return fail(it) }
+        set(
+            state.copy(
+                message = if (req.offline && !req.updateCopyparty) "Using the copyparty already downloaded" else "Checking for a newer copyparty",
+            ),
+        )
+        CheckCopyparty(files, log).run(req.offline, mustUpdate = req.updateCopyparty)?.let { return fail(it) }
         if (stopping) return stopped("Stopped.")
 
         val login = loginFor(req.reuseLogin)
@@ -70,6 +76,7 @@ class StartServer(
         var tunnelUrl: String? = null
         var tunnelProblem: String? = null
         if (req.tunnel) {
+            DataWarning.text(tunnel = true, connection = ConnectionType.current(context))?.let { log.warn(it) }
             set(state.copy(message = "Starting the tunnel"))
             when (val r = tunnel.run(req.port)) {
                 is StartTunnel.Result.Up -> {
@@ -122,8 +129,9 @@ class StartServer(
             code == Constants.ADVISORY_EXIT_CODE -> set(
                 ServerState(
                     Phase.STOPPED,
-                    "copyparty stopped itself: this version has a known security problem. " +
-                        "Start again to get the fixed version.",
+                    "copyparty stopped itself: ${files.copypartyTag() ?: "this version"} has a known security " +
+                        "problem. Update and start downloads the fixed version." +
+                        if (req.offline) " Offline is on, so Start on its own won't update it." else "",
                     folder = req.folder,
                     advisoryUrl = Constants.COPYPARTY_ADVISORIES_URL,
                 ),

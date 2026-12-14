@@ -39,6 +39,8 @@ import tech.rimolde.partydrop.update.AppUpdateInfo
 /** What the main screen can ask the activity to do. */
 class MainActions(
     val start: () -> Unit,
+    /** Start once with a newer copyparty, after a security advisory stop. */
+    val updateAndStart: () -> Unit,
     val stop: () -> Unit,
     val pickFolder: () -> Unit,
     val grantAllFiles: () -> Unit,
@@ -58,6 +60,7 @@ fun MainScreen(
     showBatteryCard: Boolean,
     update: AppUpdateInfo?,
     offerInstall: Boolean,
+    dataWarning: String?,
     actions: MainActions,
 ) {
     Column(
@@ -75,6 +78,8 @@ fun MainScreen(
                 onClick = actions.grantAllFiles,
             )
         }
+
+        dataWarning?.let { DataCard(it) }
 
         StatusCard(state, folder, hasAllFiles, actions)
 
@@ -119,7 +124,14 @@ private fun StatusCard(state: ServerState, folder: String, hasAllFiles: Boolean,
                 Text(state.message, style = MaterialTheme.typography.bodyMedium)
             }
             state.advisoryUrl?.let { url ->
-                TextButton(onClick = { actions.openUrl(url) }) { Text("Read the advisory") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.phase == Phase.STOPPED) {
+                        Button(onClick = actions.updateAndStart, enabled = folder.isNotEmpty() && hasAllFiles) {
+                            Text("Update and start")
+                        }
+                    }
+                    TextButton(onClick = { actions.openUrl(url) }) { Text("Read the advisory") }
+                }
             }
 
             Text("Shared folder", style = MaterialTheme.typography.labelLarge)
@@ -208,6 +220,19 @@ private fun LinksCard(state: ServerState, actions: MainActions) {
             state.tunnelProblem?.let {
                 Text("No tunnel: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+        }
+    }
+}
+
+@Composable
+private fun DataCard(text: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Watch your data", style = MaterialTheme.typography.titleMedium)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

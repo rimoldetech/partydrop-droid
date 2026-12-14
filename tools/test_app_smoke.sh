@@ -22,7 +22,7 @@ die() {
 }
 
 missing=""
-for c in adb curl python3; do
+for c in adb cksum curl head python3; do
 	command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
 done
 if [ -n "$missing" ]; then
@@ -37,8 +37,10 @@ fi
 apk=$1
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/pdsmoke.XXXXXX")
+adv_pid=""
 cleanup() {
 	set +e
+	[ -z "$adv_pid" ] || kill "$adv_pid" 2>/dev/null
 	adb forward --remove "tcp:$port" >/dev/null 2>&1
 	rm -rf -- "$work"
 }
@@ -217,6 +219,84 @@ curl -fsS -u "$user:$pass" "$base/hello.txt" >/dev/null || die "download on the 
 stop_server
 printf 'ok\n'
 
+# Waits until a start has ended with copyparty's security advisory stop.
+wait_advisory() {
+	i=0
+	while [ "$i" -lt 120 ]; do
+		if [ "$(state_field phase)" = STOPPED ] && [ -n "$(state_field advisoryUrl)" ]; then
+			return 0
+		fi
+		sleep 2
+		i=$((i + 2))
+	done
+	return 1
+}
+
+# Waits for a start that should stop by itself with a message other than $1
+# (the one before it started); prints the new message.
+wait_stopped_message() {
+	i=0
+	while [ "$i" -lt 120 ]; do
+		msg=$(state_field message)
+		if [ "$(state_field phase)" = STOPPED ] && [ -z "$(server_pid)" ] && [ "$msg" != "$1" ]; then
+			printf '%s\n' "$msg"
+			return 0
+		fi
+		sleep 2
+		i=$((i + 2))
+	done
+	return 1
+}
+
+printf '== security advisory stop, then Update and start\n'
+# A fake advisory saying every copyparty before 99.0.0 is vulnerable, served
+# to the emulator (which reaches this machine as 10.0.2.2) and pointed at
+# with vc-url in custom.conf.
+mkdir -p "$work/adv"
+printf '%s' '[{"state":"published","severity":"high","vulnerabilities":[{"package":{"name":"copyparty"},"patched_versions":"99.0.0"}]}]' >"$work/adv/adv.json"
+python3 -m http.server --bind 127.0.0.1 --directory "$work/adv" 8791 >/dev/null 2>&1 &
+adv_pid=$!
+adb shell run-as "$pkg" cat files/pdd/custom.conf >"$work/custom.orig"
+{
+	cat -- "$work/custom.orig"
+	printf '\n[global]\n  vc-url: http://10.0.2.2:8791/adv.json\n'
+} >"$work/custom.adv"
+put_custom() {
+	adb push "$1" /data/local/tmp/pd-custom.conf >/dev/null
+	adb shell "cat /data/local/tmp/pd-custom.conf | run-as $pkg sh -c 'cat > files/pdd/custom.conf'"
+}
+put_custom "$work/custom.adv"
+
+start_server --ez offline true --ez reuseLogin true
+wait_advisory || die "copyparty did not stop for the fake advisory"
+msg=$(state_field message)
+printf 'message: %s\n' "$msg"
+case $msg in
+*"Offline is on"*) ;;
+*) die "the advisory message doesn't mention that Offline is on" ;;
+esac
+i=0
+while [ -n "$(server_pid)" ]; do
+	[ "$i" -lt 30 ] || die "server process still running after the advisory stop"
+	sleep 1
+	i=$((i + 1))
+done
+
+# Update and start, still with Offline on: it must go online, find nothing
+# newer than the copyparty it has, and say so instead of starting.
+before=$msg
+start_server --ez offline true --ez reuseLogin true --ez updateCopyparty true
+msg=$(wait_stopped_message "$before") || die "Update and start did not finish"
+printf 'message: %s\n' "$msg"
+case $msg in
+*"No newer copyparty"*) printf 'ok\n' ;;
+*"Could not check"*) printf '::warning::Update and start could not reach GitHub from this emulator: %s\n' "$msg" ;;
+*) die "Update and start gave an unexpected result" ;;
+esac
+put_custom "$work/custom.orig"
+kill "$adv_pid" 2>/dev/null || true
+adv_pid=""
+
 printf '== tunnel (warning only)\n'
 start_server --ez tunnel true --ez offline true --ez reuseLogin true
 if wait_phase RUNNING 120; then
@@ -237,6 +317,29 @@ if wait_phase RUNNING 120; then
 			printf 'file came back through the tunnel\n'
 		else
 			printf '::warning::tunnel came up but the file did not come back through it\n'
+		fi
+
+		# The app asks cloudflared for HTTP/2; QUIC stalled uploads on phones.
+		proto=$(adb shell run-as "$pkg" cat files/pdd/server.log | grep 'Registered tunnel connection' |
+			sed -n 's/.*protocol=\([a-z0-9]*\).*/\1/p' | head -n 1)
+		printf 'tunnel protocol: %s\n' "${proto:-unknown}"
+		[ "$proto" = http2 ] || die "the tunnel registered over '${proto:-unknown}', not http2"
+
+		if [ "$ok" -eq 1 ]; then
+			head -c 33554432 /dev/urandom >"$work/big.bin"
+			sent=$(date +%s)
+			if curl -fsS -m 300 -u "$user:$pass" -T "$work/big.bin" "$url/big.bin" >/dev/null; then
+				took=$(($(date +%s) - sent))
+				want=$(cksum <"$work/big.bin")
+				got=$(adb shell "cksum < $share/big.bin" | tr -d '\r')
+				if [ "$want" = "$got" ]; then
+					printf '32 MB upload through the tunnel arrived intact in %ss\n' "$took"
+				else
+					printf '::warning::32 MB upload through the tunnel arrived different (cksum %s, wanted %s)\n' "$got" "$want"
+				fi
+			else
+				printf '::warning::32 MB upload through the tunnel failed\n'
+			fi
 		fi
 	else
 		printf '::warning::no tunnel: %s\n' "$(state_field tunnelProblem)"
