@@ -1,5 +1,6 @@
 # Builds the release APKs from a tag, attaches them to that tag's GitHub
-# release, and writes the release notes from changes.md. Run it by hand on the tag (Actions > Release > Run workflow > Use
+# release, and writes the release notes from changes.md. The building is in
+# release-build.yml, which the cloudflared update workflow shares. Run it by hand on the tag (Actions > Release > Run workflow > Use
 # workflow from > Tags), after drafting and publishing the release on GitHub.
 #
 # The signing key lives only in the "release" environment's secrets, which
@@ -18,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          # All tags, to compare cloudflared with the latest release's.
+          fetch-depth: 0
 
       - name: Must run on a tag that has a release
         env:
@@ -74,102 +78,30 @@ jobs:
             exit 1
           fi
 
-  cloudflared:
-    needs: check
-    uses: ./.github/workflows/cloudflared-build.yml
+      # A cloudflared-only release (like v1.0.0.1) may have a newer cloudflared
+      # than main, until its bump pull request is merged. Releasing from main
+      # before that would go back to the older one.
+      - name: cloudflared must not be older than the latest release's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) || exit 0
+          theirs=$(git show "$latest:cloudflared.version" | tr -d '[:space:]')
+          ours=$(tr -d '[:space:]' <cloudflared.version)
+          newest=$(printf '%s\n%s\n' "$theirs" "$ours" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          if [ "$ours" != "$theirs" ] && [ "$newest" = "$theirs" ]; then
+            echo "::error::$GITHUB_REF_NAME has cloudflared $ours, but the latest release, $latest, has $theirs. Merge the cloudflared bump pull request into main first, then move the tag."
+            exit 1
+          fi
 
   release:
-    name: Build, sign and attach
-    needs: cloudflared
-    runs-on: ubuntu-latest
-    environment: release
+    needs: check
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.ref_name }}
+      environment: release
+    secrets: inherit
     permissions:
       contents: write
       id-token: write
       attestations: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          # All tags, for the release notes' link to the previous release.
-          fetch-depth: 0
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: libcloudflared-arm64-v8a
-          path: app/src/main/jniLibs/arm64-v8a
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: libcloudflared-x86_64
-          path: app/src/main/jniLibs/x86_64
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          # Reads the cache that builds on main wrote, so the build tools are
-          # usually there already and nothing has to be looked up. Never
-          # writes it, and never reads what branch builds wrote.
-          cache-read-only: true
-
-      - name: Unpack the signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.PARTYDROP_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::The release environment has no PARTYDROP_KEYSTORE_BASE64 secret. See 'Making a release' in the README."
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.jks"
-
-      # Maven Central's download network now and then says "not found" for a
-      # file it has. Gradle remembers that answer, so the retry has to ask again.
-      # AGP only makes unit tests for the debug build. They test the app's
-      # plain logic, which is the same code in the release build.
-      - name: Unit tests
-        run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64DebugUnitTest; }
-
-      - name: Build the release APKs
-        env:
-          PARTYDROP_KEYSTORE: ${{ runner.temp }}/release.jks
-          PARTYDROP_KEYSTORE_PASSWORD: ${{ secrets.PARTYDROP_KEYSTORE_PASSWORD }}
-          PARTYDROP_KEY_ALIAS: ${{ secrets.PARTYDROP_KEY_ALIAS }}
-        run: ./gradlew --no-daemon -Ppartydrop.versionName="${GITHUB_REF_NAME#v}" :app:assembleRelease
-
-      - name: Name and check the APKs
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          mkdir -p build/release
-          cp app/build/outputs/apk/arm64/release/app-arm64-release.apk "build/release/partydrop-$version-arm64-v8a.apk"
-          cp app/build/outputs/apk/x86_64/release/app-x86_64-release.apk "build/release/partydrop-$version-x86_64.apk"
-          for apk in build/release/*.apk; do
-            tools/check_release_apk.sh "$apk" "$version" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-
-      - name: Remove the signing key
-        if: always()
-        run: rm -f -- "$RUNNER_TEMP/release.jks"
-
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: build/release/*.apk
-
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" build/release/*.apk --clobber
-
-      - name: Release notes from changes.md
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tools/release_notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" >"$RUNNER_TEMP/notes.md"
-          cat "$RUNNER_TEMP/notes.md"
-          gh release edit "$GITHUB_REF_NAME" --title "partydrop for Android ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
