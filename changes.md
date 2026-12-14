@@ -1,5 +1,12 @@
 # Changes
 
+2026.12.13 - Release workflow: unit test task
+
+* The Release workflow runs `testArm64DebugUnitTest`: AGP 9 only makes unit tests for the debug build, so `testArm64ReleaseUnitTest` didn't exist
+* The release rehearsal in the app workflow builds with an rc version, the way a release passes one
+
+Reasons for changes: the v1.0.0-rc1 Release run failed on the missing task.
+
 2026.12.13 - Build fix for the Release workflow
 
 * The Release workflow reads the Gradle cache that builds on main wrote (never writing it), so it rarely needs to look anything up
