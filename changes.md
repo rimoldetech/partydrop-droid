@@ -1,5 +1,29 @@
 # Changes
 
+2026.12.13 - 1.0.0.0, first release
+
+* First release of partydrop for Android: it turns a phone running Android 11 or newer into a temporary [copyparty](https://github.com/9001/copyparty) file server, with an optional Cloudflare quick tunnel for people outside your network
+* Every option the partydrop scripts have, as switches and fields: tunnel, only this phone, port, offline, copy login, reuse login, and your own copyparty settings
+* Home screen with Start and Stop, links and QR codes for the tunnel and for this network, and the login to copy or share. The notification has Stop and Copy login too
+* Its own folder picker, so the top of internal storage, Download and SD cards can be shared, and New folder makes one. The app never makes a folder by itself
+* Live Log screen in colour: copyparty's own colours, and the scripts' colours for the app's lines (info cyan, success green, "Warning:" yellow, "Error:" red). Copy all and Share give plain text
+* Downloads the latest copyparty on each start unless Offline is on, checked against GitHub's sha256. Stops with a link to the advisory when copyparty reports a known security problem, the same as the scripts
+* Bundles cloudflared 2026.12.0, built for Android from Cloudflare's unmodified source
+* System, light or dark theme, with Material You colours as an option
+* Says when a new version is out, with a link. With "Download and install updates" on (off by default, so Obtainium users can leave it off), it offers the APK too
+* Four-part versions: the fourth number goes up for releases that only bring a newer cloudflared
+* APKs for arm64-v8a (nearly every phone) and x86_64 (emulators; largely untested on real hardware), each with a signed build provenance attestation
+
+Reasons for changes: first release.
+
+2026.12.13 - Release notes from changes.md
+
+* The Release workflow names the release "partydrop for Android X" and writes its notes with `tools/release_notes.sh`: the `changes.md` entry for the version, a pre-release line for an rc, which APK to get and the cloudflared version, and a link to the changes since the previous release. Same approach as the partydrop scripts
+* Before building, it fails if `changes.md` has no entry for the version, or if the release's pre-release box doesn't match the tag
+* The 1.0.0.0 entry above, written for people installing the app
+
+Reasons for changes: the v1.0.0.0-rc1 release came out with empty notes.
+
 2026.12.13 - Four-part versions
 
 * Versions are X.Y.Z.C: X.Y.Z is the app, and C counts releases that only bring a newer cloudflared. Releases made by hand end in .0, so the first is 1.0.0.0

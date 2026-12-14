@@ -53,13 +53,13 @@ The key never touches the repo or branch builds. Test builds use the throwaway `
 
 ### Every release
 
-1. Check that `partydrop.versionName` in `gradle.properties` is the app version you're releasing: three numbers, no `-rcN`. `1.0.0` is right for `v1.0.0.0-rc1` and `v1.0.0.0`. Change it on main first if it isn't, since the Release workflow refuses a tag that doesn't match.
+1. On main, check that `partydrop.versionName` in `gradle.properties` is the app version you're releasing: three numbers, no `-rcN`. `1.0.0` is right for `v1.0.0.0-rc1` and `v1.0.0.0`. Then check `changes.md` has an entry for the full version, like `2026.12.13 - 1.0.0.0, first release`: the release notes are made from it, and an rc uses the same entry as its final release. The Release workflow refuses a tag that doesn't match either one.
 2. Go to Releases, draft a new release, create a new tag there on main, and publish it. Releases you make end in `.0`, like `v1.0.0.0-rc1` or `v1.0.1.0`; `.1` and up are kept for cloudflared-only releases. Tick "Set as a pre-release" for an rc, since the app only announces full releases.
 3. Go to Actions, click the Release workflow, click Run workflow, pick that tag under "Use workflow from", and run it.
 4. Approve the `release` environment when it asks.
-5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
+5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. Then it names the release "partydrop for Android 1.0.0.0-rc1" (or whichever) and writes its notes from the `changes.md` entry, with a pre-release line on top for an rc, which APK to get, and a link to everything since the previous release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
 
-The workflow fails with a message if it's run on a branch, if the tag has no release yet, if the tag doesn't match `gradle.properties`, or if the key secrets are missing. A rerun on the same tag replaces the APKs.
+The workflow fails with a message, before building anything, if it's run on a branch, if the tag has no release yet, if the release's pre-release box doesn't match the tag, if the tag doesn't match `gradle.properties`, or if `changes.md` has no entry for the version. It also fails if the key secrets are missing. A rerun on the same tag replaces the APKs.
 
 ## Where things go
 
