@@ -180,6 +180,12 @@ printf 'python: %s\n' "$(state_field pythonVersion)"
 adb forward "tcp:$port" "tcp:$port" >/dev/null
 base="http://127.0.0.1:$port"
 
+printf '== upload request size without a tunnel\n'
+if adb shell run-as "$pkg" cat files/pdd/copyparty.conf | grep -q '^ *u2sz: 1'; then
+	die "copyparty.conf has u2sz: 1 without a tunnel"
+fi
+printf 'ok\n'
+
 printf '== no login, no file\n'
 code=$(curl -s -o /dev/null -w '%{http_code}' "$base/hello.txt" || true)
 printf 'status without login: %s\n' "$code"
@@ -303,6 +309,10 @@ if wait_phase RUNNING 120; then
 	url=$(state_field tunnelUrl)
 	if [ -n "$url" ]; then
 		printf 'tunnel: %s\n' "$url"
+		# 1 MiB upload requests through the tunnel; see copyparty.conf.in.
+		adb shell run-as "$pkg" cat files/pdd/copyparty.conf | grep -q '^ *u2sz: 1' ||
+			die "copyparty.conf has no u2sz: 1 with the tunnel up"
+		printf 'copyparty.conf has u2sz: 1\n'
 		ok=0
 		i=0
 		while [ "$i" -lt 20 ]; do
@@ -319,11 +329,11 @@ if wait_phase RUNNING 120; then
 			printf '::warning::tunnel came up but the file did not come back through it\n'
 		fi
 
-		# The app asks cloudflared for HTTP/2; QUIC stalled uploads on phones.
+		# For the record only: cloudflared picks QUIC, or HTTP/2 when QUIC
+		# can't connect.
 		proto=$(adb shell run-as "$pkg" cat files/pdd/server.log | grep 'Registered tunnel connection' |
 			sed -n 's/.*protocol=\([a-z0-9]*\).*/\1/p' | head -n 1)
 		printf 'tunnel protocol: %s\n' "${proto:-unknown}"
-		[ "$proto" = http2 ] || die "the tunnel registered over '${proto:-unknown}', not http2"
 
 		if [ "$ok" -eq 1 ]; then
 			head -c 33554432 /dev/urandom >"$work/big.bin"
