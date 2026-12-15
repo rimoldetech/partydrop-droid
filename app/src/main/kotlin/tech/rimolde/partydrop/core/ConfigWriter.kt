@@ -30,6 +30,11 @@ object ConfigWriter {
                     out.append(indent)
                     out.append(if (c.tunnelUrl != null) "site: ${c.tunnelUrl}/" else "# no tunnel")
                 }
+                // 1 MiB upload requests through the tunnel; the template says why.
+                line.contains("@UPLOAD_LINE@") -> {
+                    out.append(line.substringBefore("@UPLOAD_LINE@"))
+                    out.append(if (c.tunnelUrl != null) "u2sz: 1" else "# no tunnel: copyparty's default upload request size")
+                }
                 line.contains("@SHARE@") -> out.append(line.substringBefore("@SHARE@")).append(c.sharePath)
                 line.trim() == "@MASK_LINES@" -> continue
                 else -> out.append(line)

@@ -35,6 +35,8 @@ Settings has every option the scripts have as flags: tunnel, only this phone, po
 
 The tunnel goes over the phone's internet connection, so on mobile data everything sent through it, both ways, counts against your plan. The app says so on the Home screen when that's the case. Sharing on Wi-Fi or your own hotspot without the tunnel doesn't use data.
 
+With the tunnel on, copyparty uploads in 1 MiB requests (`u2sz: 1`), the same as the partydrop scripts. Cloudflare holds each upload request before passing it down the tunnel, and copyparty's uploader gives up on a request 9 seconds after it has sent it, so with bigger requests, several uploads at once kept getting dropped and retried. Uploads on your network are a little slower while the tunnel is on. A `u2sz` line in Custom settings overrides it.
+
 Some phones stop background apps on their own. If the server dies with the screen off, let partydrop ignore battery optimization when it asks, and see https://dontkillmyapp.com for your phone's maker.
 
 ## Making a release

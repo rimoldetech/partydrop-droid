@@ -22,6 +22,7 @@ class ConfigWriterTest {
         assertTrue(out.contains("\n  /storage/emulated/0/partydrop\n"))
         assertTrue(out.contains("A: admin_abc123"))
         assertTrue(out.contains("# no tunnel"))
+        assertFalse(out.contains("u2sz: 1"))
         assertTrue(out.trimEnd().endsWith("% custom.conf"))
     }
 
@@ -29,5 +30,6 @@ class ConfigWriterTest {
         val out = render(localOnly = true, tunnel = "https://a-b.trycloudflare.com")
         assertTrue(out.contains("i: 127.0.0.1"))
         assertTrue(out.contains("site: https://a-b.trycloudflare.com/"))
+        assertTrue(out.contains("\n  u2sz: 1\n"))
     }
 }
