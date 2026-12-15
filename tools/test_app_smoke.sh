@@ -329,11 +329,11 @@ if wait_phase RUNNING 120; then
 			printf '::warning::tunnel came up but the file did not come back through it\n'
 		fi
 
-		# The app asks cloudflared for HTTP/2; QUIC stalled uploads on phones.
+		# For the record only: cloudflared picks QUIC, or HTTP/2 when QUIC
+		# can't connect.
 		proto=$(adb shell run-as "$pkg" cat files/pdd/server.log | grep 'Registered tunnel connection' |
 			sed -n 's/.*protocol=\([a-z0-9]*\).*/\1/p' | head -n 1)
 		printf 'tunnel protocol: %s\n' "${proto:-unknown}"
-		[ "$proto" = http2 ] || die "the tunnel registered over '${proto:-unknown}', not http2"
 
 		if [ "$ok" -eq 1 ]; then
 			head -c 33554432 /dev/urandom >"$work/big.bin"

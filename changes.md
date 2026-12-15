@@ -23,6 +23,7 @@ Reasons for changes: first release.
 * Copy all copies the newest part of a long log (about 200,000 characters) and says so; Share has all of it
 * Screens make room for the keyboard, so what you're typing in Custom settings or the port field stays in view
 * Uploads through the tunnel no longer stall and retry when several run at once: with the tunnel on, copyparty uploads in 1 MiB requests (`u2sz: 1`), the same as the partydrop scripts 2.0.2. A `u2sz` line in Custom settings overrides it
+* The tunnel is back on cloudflared's default protocol, the same as the scripts: QUIC, falling back to HTTP/2 by itself when QUIC can't connect. 1.0.0.0 forced HTTP/2 to work around the dropped uploads, which turned out to be the request size
 
 Reasons for changes: bugs found testing 1.0.0.0.
 
