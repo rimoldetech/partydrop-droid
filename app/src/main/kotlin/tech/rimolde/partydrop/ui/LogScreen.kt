@@ -28,7 +28,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import tech.rimolde.partydrop.Constants
 import tech.rimolde.partydrop.core.AnsiSpan
-import tech.rimolde.partydrop.core.AnsiText
 import tech.rimolde.partydrop.core.LogHighlights
 import tech.rimolde.partydrop.storage.LogFile
 
@@ -37,7 +36,7 @@ import tech.rimolde.partydrop.storage.LogFile
  * cloudflared's output. Follows the newest line unless you've scrolled up.
  */
 @Composable
-fun LogScreen(log: LogFile, copyText: (String) -> Unit, share: (String) -> Unit) {
+fun LogScreen(log: LogFile, copyLog: () -> Unit, shareLog: () -> Unit) {
     var lines by remember { mutableStateOf(emptyList<String>()) }
     var styled by remember { mutableStateOf(emptyList<List<AnsiSpan>>()) }
     val colors = LogColors.forTheme()
@@ -59,8 +58,8 @@ fun LogScreen(log: LogFile, copyText: (String) -> Unit, share: (String) -> Unit)
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             // Plain text out: colour codes mean nothing in a paste.
-            FilledTonalButton(onClick = { copyText(AnsiText.strip(log.readAll())) }) { Text("Copy all") }
-            FilledTonalButton(onClick = { share(AnsiText.strip(log.readAll())) }) { Text("Share") }
+            FilledTonalButton(onClick = copyLog) { Text("Copy all") }
+            FilledTonalButton(onClick = shareLog) { Text("Share") }
         }
         if (lines.isEmpty()) {
             Text("Nothing yet. The log fills in when the server starts.", style = MaterialTheme.typography.bodyMedium)

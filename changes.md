@@ -17,6 +17,14 @@
 
 Reasons for changes: first release.
 
+2026.12.15 - Log Copy all and Share, room for the keyboard
+
+* Share sends the log as a file through FileProvider, instead of as text: a long log passed Android's 1 MB limit for one message and crashed the app
+* Copy all copies the newest 200,000 characters when the log is longer, and says so; Share has all of it
+* Every screen shrinks above the keyboard, so the line being typed in Custom settings (or the port field) stays in view
+
+Reasons for changes: found testing 1.0.0.0.
+
 2026.12.14 - Automatic cloudflared releases
 
 * "cloudflared update" workflow, daily: when Cloudflare's newest cloudflared is newer than the latest release's and a day old (no wait when its notes mention a CVE or security, or with "Release now" ticked by hand), it builds the latest release's tag with it, tests it (unit tests, the emulator smoke test, and a real tunnel that must work), tags the next version (fourth number plus one), builds and signs it with the `cloudflared-release` environment (no approval, main only), publishes it as the latest, and opens a bump pull request to main

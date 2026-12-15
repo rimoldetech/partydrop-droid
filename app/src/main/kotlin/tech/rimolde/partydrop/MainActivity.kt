@@ -13,6 +13,13 @@ import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.core.content.FileProvider
+import tech.rimolde.partydrop.core.AnsiText
+import tech.rimolde.partydrop.core.ClipboardText
+import tech.rimolde.partydrop.storage.LogExport
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -65,6 +72,7 @@ import tech.rimolde.partydrop.update.AppUpdateInfo
 
 private enum class Screen { HOME, LOG, SETTINGS, ABOUT, CUSTOM, FOLDER }
 
+@OptIn(ExperimentalLayoutApi::class)
 class MainActivity : ComponentActivity() {
     private lateinit var files: AppFiles
     private lateinit var store: SettingsStore
@@ -159,7 +167,8 @@ class MainActivity : ComponentActivity() {
                     }
                 },
             ) { padding ->
-                Box(Modifier.padding(padding)) {
+                // Room for the keyboard, so the line being typed stays in view.
+                Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
                     when (screen) {
                         Screen.HOME -> MainScreen(
                             state = state,
@@ -175,7 +184,7 @@ class MainActivity : ComponentActivity() {
                             ),
                             actions = actions,
                         )
-                        Screen.LOG -> LogScreen(log, ::copyText, ::share)
+                        Screen.LOG -> LogScreen(log, ::copyLog, ::shareLog)
                         Screen.SETTINGS -> SettingsScreen(
                             settings = settings,
                             locked = state.active,
@@ -256,6 +265,36 @@ class MainActivity : ComponentActivity() {
 
     private fun copyText(text: String) {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("partydrop", text))
+    }
+
+    /** Off the main thread: the log can be megabytes. */
+    private fun copyLog() {
+        Thread {
+            val all = AnsiText.strip(LogFile(files.log).tail(Int.MAX_VALUE).joinToString("\n"))
+            val (text, cut) = ClipboardText.lastChars(all)
+            runOnUiThread {
+                copyText(text)
+                if (cut) {
+                    toast("Copied the newest part of the log; it's too long to copy whole. Share sends all of it as a file.")
+                }
+            }
+        }.start()
+    }
+
+    private fun shareLog() {
+        Thread {
+            val file = LogExport.toFile(this, files.log)
+            val uri = FileProvider.getUriForFile(this, "$packageName.logs", file)
+            runOnUiThread {
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .putExtra(Intent.EXTRA_SUBJECT, file.name)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(file.name, uri)
+                startActivity(Intent.createChooser(send, null))
+            }
+        }.start()
     }
 
     private fun share(text: String) {
