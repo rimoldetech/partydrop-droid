@@ -17,7 +17,7 @@
 
 Reasons for changes: first release.
 
-2026.12.15 - 1.0.1.0, log sharing and keyboard fixes
+2026.12.15 - 1.0.1.0, tunnel uploads, log sharing and keyboard fixes
 
 * Share on the Log screen sends the log as a file, so a long log no longer crashes the app
 * Copy all copies the newest part of a long log (about 200,000 characters) and says so; Share has all of it
