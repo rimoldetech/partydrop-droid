@@ -17,6 +17,14 @@
 
 Reasons for changes: first release.
 
+2026.12.15 - 1.0.1.0, log sharing and keyboard fixes
+
+* Share on the Log screen sends the log as a file, so a long log no longer crashes the app
+* Copy all copies the newest part of a long log (about 200,000 characters) and says so; Share has all of it
+* Screens make room for the keyboard, so what you're typing in Custom settings or the port field stays in view
+
+Reasons for changes: bugs found testing 1.0.0.0.
+
 2026.12.14 - Automatic cloudflared releases
 
 * "cloudflared update" workflow, daily: when Cloudflare's newest cloudflared is newer than the latest release's and a day old (no wait when its notes mention a CVE or security, or with "Release now" ticked by hand), it builds the latest release's tag with it, tests it (unit tests, the emulator smoke test, and a real tunnel that must work), tags the next version (fourth number plus one), builds and signs it with the `cloudflared-release` environment (no approval, main only), publishes it as the latest, and opens a bump pull request to main

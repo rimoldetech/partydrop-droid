@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What FileProvider may share: only the log export in the cache. -->
+<paths>
+    <cache-path name="logs" path="shared/" />
+</paths>

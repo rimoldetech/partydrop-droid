@@ -44,6 +44,17 @@
                 android:value="A temporary file server the user starts and stops, so people nearby can transfer files" />
         </service>
 
+        <!-- Shares the log as a file; see LogExport. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_logs" />
+        </provider>
+
         <receiver
             android:name=".service.NotificationActions"
             android:exported="false"
