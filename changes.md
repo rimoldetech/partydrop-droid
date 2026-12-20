@@ -1,5 +1,12 @@
 # Changes
 
+2026.12.20 - 1.0.1.1, cloudflared 2026.12.2
+
+* Bundles cloudflared 2026.12.2 (was 2026.12.0), built for Android from Cloudflare's unmodified source. Cloudflare's notes: https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2
+* The app itself is the same as 1.0.1.0
+
+Reasons for changes: a newer cloudflared. The cloudflared update workflow made this release.
+
 2026.12.13 - 1.0.0.0, first release
 
 * First release of partydrop for Android: it turns a phone running Android 11 or newer into a temporary [copyparty](https://github.com/9001/copyparty) file server, with an optional Cloudflare quick tunnel for people outside your network
