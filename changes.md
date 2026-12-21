@@ -1,28 +1,17 @@
 # Changes
 
+2026.12.21 - changes.md order
+
+* Entries are newest first again: 1.0.1.0 sat below 1.0.0.0, and 1.0.0.0 sat above the later entries
+
+Reasons for changes: the file read out of order once the 1.0.1.1 entry went on top.
+
 2026.12.20 - 1.0.1.1, cloudflared 2026.12.2
 
 * Bundles cloudflared 2026.12.2 (was 2026.12.0), built for Android from Cloudflare's unmodified source. Cloudflare's notes: https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2
 * The app itself is the same as 1.0.1.0
 
 Reasons for changes: a newer cloudflared. The cloudflared update workflow made this release.
-
-2026.12.13 - 1.0.0.0, first release
-
-* First release of partydrop for Android: it turns a phone running Android 11 or newer into a temporary [copyparty](https://github.com/9001/copyparty) file server, with an optional Cloudflare quick tunnel for people outside your network
-* Every option the partydrop scripts have, as switches and fields: tunnel, only this phone, port, offline, copy login, reuse login, and your own copyparty settings
-* Home screen with Start and Stop, links and QR codes for the tunnel and for this network, and the login to copy or share. The notification has Stop and Copy login too
-* Its own folder picker, so the top of internal storage, Download and SD cards can be shared, and New folder makes one. The app never makes a folder by itself
-* Live Log screen in colour: copyparty's own colours, and the scripts' colours for the app's lines (info cyan, success green, "Warning:" yellow, "Error:" red). Copy all and Share give plain text
-* Downloads the latest copyparty on each start unless Offline is on, checked against GitHub's sha256. Stops with a link to the advisory when copyparty reports a known security problem, and "Update and start" fetches the fixed copyparty even with Offline on, the same as the scripts
-* Bundles cloudflared 2026.12.0, built for Android from Cloudflare's unmodified source. The tunnel uses HTTP/2, which holds up better on phones than cloudflared's default QUIC
-* Warns on the Home screen and in the Log when the tunnel is on over mobile data or a metered Wi-Fi, since everything through the tunnel counts against the data plan
-* System, light or dark theme, with Material You colours as an option
-* Says when a new version is out, with a link. With "Download and install updates" on (off by default, so Obtainium users can leave it off), it offers the APK too
-* Four-part versions: the fourth number goes up for releases that only bring a newer cloudflared
-* APKs for arm64-v8a (nearly every phone) and x86_64 (emulators; largely untested on real hardware), each with a signed build provenance attestation
-
-Reasons for changes: first release.
 
 2026.12.15 - 1.0.1.0, tunnel uploads, log sharing and keyboard fixes
 
@@ -43,6 +32,23 @@ Reasons for changes: bugs found testing 1.0.0.0.
 * Dry runs: by hand with "Dry run" ticked, and on pushes to claude/ branches that change the workflow
 
 Reasons for changes: so cloudflared stays current without a release by hand each time, as planned in the spec.
+
+2026.12.13 - 1.0.0.0, first release
+
+* First release of partydrop for Android: it turns a phone running Android 11 or newer into a temporary [copyparty](https://github.com/9001/copyparty) file server, with an optional Cloudflare quick tunnel for people outside your network
+* Every option the partydrop scripts have, as switches and fields: tunnel, only this phone, port, offline, copy login, reuse login, and your own copyparty settings
+* Home screen with Start and Stop, links and QR codes for the tunnel and for this network, and the login to copy or share. The notification has Stop and Copy login too
+* Its own folder picker, so the top of internal storage, Download and SD cards can be shared, and New folder makes one. The app never makes a folder by itself
+* Live Log screen in colour: copyparty's own colours, and the scripts' colours for the app's lines (info cyan, success green, "Warning:" yellow, "Error:" red). Copy all and Share give plain text
+* Downloads the latest copyparty on each start unless Offline is on, checked against GitHub's sha256. Stops with a link to the advisory when copyparty reports a known security problem, and "Update and start" fetches the fixed copyparty even with Offline on, the same as the scripts
+* Bundles cloudflared 2026.12.0, built for Android from Cloudflare's unmodified source. The tunnel uses HTTP/2, which holds up better on phones than cloudflared's default QUIC
+* Warns on the Home screen and in the Log when the tunnel is on over mobile data or a metered Wi-Fi, since everything through the tunnel counts against the data plan
+* System, light or dark theme, with Material You colours as an option
+* Says when a new version is out, with a link. With "Download and install updates" on (off by default, so Obtainium users can leave it off), it offers the APK too
+* Four-part versions: the fourth number goes up for releases that only bring a newer cloudflared
+* APKs for arm64-v8a (nearly every phone) and x86_64 (emulators; largely untested on real hardware), each with a signed build provenance attestation
+
+Reasons for changes: first release.
 
 2026.12.13 - Tunnel uploads, advisory with Offline on, mobile data warning
 
