@@ -314,7 +314,7 @@ jobs:
           git switch -q -c "$branch"
           git commit -q -am "cloudflared $NEW, as released in ${TAG#v}"
           git push -q origin "$branch"
-          body="$TAG was released with cloudflared $NEW (was $OLD), built from $BASE. This brings main up to the same cloudflared, with the same changes.md entry, so the next release from main keeps it. The Release workflow refuses a tag with an older cloudflared until this is merged.
+          body="$TAG was released with cloudflared $NEW (was $OLD), built from $BASE. This brings main up to the same cloudflared, with the same changelog entry, so the next release from main keeps it. The Release workflow refuses a tag with an older cloudflared until this is merged.
 
           Pull requests opened by a workflow don't start other workflows. To run the usual checks on this one, close and reopen it."
           if ! gh pr create --base main --head "$branch" --title "cloudflared $NEW (released in ${TAG#v})" --body "$body"; then
