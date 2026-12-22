@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes a release's notes to stdout, the same way the partydrop scripts'
-# Release workflow does: the changes.md entry for the version, a pre-release
+# Release workflow does: the CHANGELOG.md entry for the version, a pre-release
 # line on top for an rc, which APK to get, and a link to everything since the
 # previous release.
 #
@@ -17,7 +17,7 @@ die() {
 }
 
 missing=""
-for c in awk git sed; do
+for c in awk git grep; do
 	command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
 done
 [ -z "$missing" ] || die "missing commands:$missing"
@@ -38,20 +38,23 @@ if [ "$prerelease" = true ]; then
 		"$plain" "$plain"
 fi
 
-# The entry for this version: its header line down to the next header.
+[ -f CHANGELOG.md ] || die "there's no CHANGELOG.md here"
+# The entry for this version: its "## [1.0.0.0] - 2026-12-13" heading down to
+# the next version or the link list at the end. The brackets come off the
+# heading, since the link they point to isn't in the notes.
 entry=$(awk -v ver="$plain" '
-	/^[0-9][0-9][0-9][0-9]\.[0-9][0-9]\.[0-9][0-9] - / {
+	/^## / || /^\[[^]]+\]: / {
 		if (found) exit
-		if (index($0, "- " ver ",") || index($0, "- " ver " ") ||
-			substr($0, length($0) - length(ver) - 1) == "- " ver) {
+		if (index($0, "## [" ver "] - ") == 1) {
 			found = 1
-			print "## " $0
-			next
+			print "## " ver substr($0, length(ver) + 6)
 		}
+		next
 	}
 	found { print }
-' changes.md)
-[ -n "$entry" ] || die "changes.md has no entry for $plain"
+' CHANGELOG.md)
+[ -n "$entry" ] || die "CHANGELOG.md has no entry for $plain"
+[[ $entry == *$'\n- '* ]] || die "CHANGELOG.md's entry for $plain is empty"
 # Trailing blank lines dropped by the $( ); one blank line before what follows.
 printf '%s\n\n' "$entry"
 

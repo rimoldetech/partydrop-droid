@@ -55,13 +55,13 @@ The key never touches the repo or branch builds. Test builds use the throwaway `
 
 ### Every release
 
-1. On main, check that `partydrop.versionName` in `gradle.properties` is the app version you're releasing: three numbers, no `-rcN`. `1.0.0` is right for `v1.0.0.0-rc1` and `v1.0.0.0`. Then check `changes.md` has an entry for the full version, like `2026.12.13 - 1.0.0.0, first release`: the release notes are made from it, and an rc uses the same entry as its final release. The Release workflow refuses a tag that doesn't match either one.
+1. On main, check that `partydrop.versionName` in `gradle.properties` is the app version you're releasing: three numbers, no `-rcN`. `1.0.0` is right for `v1.0.0.0-rc1` and `v1.0.0.0`. Then check `CHANGELOG.md` has an entry for the full version, headed like `## [1.0.0.0] - 2026-12-13`: the release notes are made from it, and an rc uses the same entry as its final release. Move what's under `[Unreleased]` into it, and update the links at the bottom of the file: a new line for the version, and `[Unreleased]` comparing against it. The Release workflow refuses a tag that doesn't match either one.
 2. Go to Releases, draft a new release, create a new tag there on main, and publish it. Releases you make end in `.0`, like `v1.0.0.0-rc1` or `v1.0.1.0`; `.1` and up are kept for cloudflared-only releases. Tick "Set as a pre-release" for an rc, since the app only announces full releases.
 3. Go to Actions, click the Release workflow, click Run workflow, pick that tag under "Use workflow from", and run it.
 4. Approve the `release` environment when it asks.
-5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. Then it names the release "partydrop for Android 1.0.0.0-rc1" (or whichever) and writes its notes from the `changes.md` entry, with a pre-release line on top for an rc, which APK to get, and a link to everything since the previous release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
+5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. Then it names the release "partydrop for Android 1.0.0.0-rc1" (or whichever) and writes its notes from the `CHANGELOG.md` entry, with a pre-release line on top for an rc, which APK to get, and a link to everything since the previous release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
 
-The workflow fails with a message, before building anything, if it's run on a branch, if the tag has no release yet, if the release's pre-release box doesn't match the tag, if the tag doesn't match `gradle.properties`, or if `changes.md` has no entry for the version. It also fails if the key secrets are missing. A rerun on the same tag replaces the APKs.
+The workflow fails with a message, before building anything, if it's run on a branch, if the tag has no release yet, if the release's pre-release box doesn't match the tag, if the tag doesn't match `gradle.properties`, or if `CHANGELOG.md` has no entry for the version. It also fails if the key secrets are missing. A rerun on the same tag replaces the APKs.
 
 ### cloudflared releases
 
@@ -71,7 +71,7 @@ The "cloudflared update" workflow checks every day for a newer cloudflared and r
 2. It builds from the latest stable release's tag, never from main, with only `cloudflared.version` changed, so nothing unreleased goes out with it.
 3. It runs the unit tests and the emulator smoke test, and a real quick tunnel from Android has to work. If Cloudflare rate-limits the tunnel test, nothing is released and the next day's run tries again.
 4. It checks the latest release is still the one it built from, so a release you publish meanwhile wins.
-5. It tags the new version (`v1.0.0.0` becomes `v1.0.0.1`) with a `changes.md` entry, builds and signs it with the shared release build, and publishes it as the latest release.
+5. It tags the new version (`v1.0.0.0` becomes `v1.0.0.1`) with a `CHANGELOG.md` entry, builds and signs it with the shared release build, and publishes it as the latest release.
 6. It opens a pull request bringing main to the same cloudflared. Merge it: the Release workflow refuses a tag whose cloudflared is older than the latest release's.
 
 Once, to set it up:
