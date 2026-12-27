@@ -52,6 +52,13 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon :app:testArm64DebugUnitTest || { sleep 60; ./gradlew --no-daemon --refresh-dependencies :app:testArm64DebugUnitTest; }
 
+      # The version Chaquopy has for Android, so this tests what the app gets.
+      - name: Image types test
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pil"
+          "$RUNNER_TEMP/pil/bin/pip" install --quiet Pillow==11.0.0
+          "$RUNNER_TEMP/pil/bin/python" tools/test_image_types.py
+
       - name: Build the test APKs
         run: ./gradlew --no-daemon :app:assembleDebug
 
@@ -68,7 +75,7 @@ jobs:
           version=$(sed -n 's/^partydrop\.versionName=//p' gradle.properties).0-rc1
           ./gradlew --no-daemon -Ppartydrop.versionName="$version" :app:assembleRelease
           for apk in app/build/outputs/apk/*/release/*.apk; do
-            tools/check_release_apk.sh "$apk" "$version" allow-test-key
+            tools/check_release_apk.sh "$apk" "$version" test-key
           done
           if tools/check_release_apk.sh app/build/outputs/apk/arm64/release/app-arm64-release.apk "$version"; then
             echo "::error::check_release_apk.sh accepted an APK signed with the test key"

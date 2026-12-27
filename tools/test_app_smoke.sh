@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs a test APK in a running emulator, starts the server through the
 # test-only DebugControlActivity, and checks that copyparty serves a file,
-# takes an upload, keeps its database in the app's own storage, and stops
-# cleanly. Then a second run with the tunnel on, which only warns on failure
+# takes an upload, makes thumbnails of common image types only, keeps its
+# database in the app's own storage, and stops cleanly, and that it won't start
+# on a port another app has. Then a second run with the tunnel on, which only warns on failure
 # since Cloudflare rate-limits quick tunnels from CI.
 #
 # Usage: tools/test_app_smoke.sh APK
@@ -124,6 +125,22 @@ stop_server() {
 	fi
 }
 
+# Waits for a start that should stop by itself with a message other than $1
+# (the one before it started); prints the new message.
+wait_stopped_message() {
+	i=0
+	while [ "$i" -lt 120 ]; do
+		msg=$(state_field message)
+		if [ "$(state_field phase)" = STOPPED ] && [ -z "$(server_pid)" ] && [ "$msg" != "$1" ]; then
+			printf '%s\n' "$msg"
+			return 0
+		fi
+		sleep 2
+		i=$((i + 2))
+	done
+	return 1
+}
+
 printf '== install %s\n' "$apk"
 adb install -r -g "$apk"
 # All files access is a special permission; -g doesn't cover it.
@@ -203,6 +220,29 @@ on_disk=$(adb shell cat "$share/up.txt" | tr -d '\r')
 [ "$on_disk" = "uploaded $token" ] || die "uploaded file not in the shared folder (got '$on_disk')"
 printf 'ok\n'
 
+printf '== thumbnails of common image types only\n'
+python3 -I "$(dirname -- "$0")/make_test_images.py" "$work/img"
+# Prints what copyparty answers when asked for a thumbnail of file $1.
+thumb_type() {
+	curl -s -m 60 -o /dev/null -w '%{http_code} %{content_type}' -u "$user:$pass" "$base/$1?th=w"
+}
+for f in photo.png psd.png; do
+	curl -fsS -u "$user:$pass" -T "$work/img/$f" "$base/$f" >/dev/null || die "uploading $f failed"
+done
+got=$(thumb_type photo.png)
+printf 'photo.png: %s\n' "$got"
+case $got in
+"200 image/webp"* | "200 image/jpeg"*) ;;
+*) die "no thumbnail for a normal PNG" ;;
+esac
+# A Photoshop file named .png. Pillow's reader for those has a known memory bug.
+got=$(thumb_type psd.png)
+printf 'psd.png: %s\n' "$got"
+case $got in
+"200 image/webp"* | "200 image/jpeg"*) die "copyparty opened a Photoshop file" ;;
+esac
+printf 'ok\n'
+
 printf '== database stays in the app, not the shared folder\n'
 adb shell run-as "$pkg" ls files/pdd/hist >/dev/null 2>&1 || die "no files/pdd/hist"
 if adb shell ls "$share/.hist" >/dev/null 2>&1; then
@@ -215,6 +255,31 @@ stop_server
 if curl -s -o /dev/null -m 5 "$base/" 2>/dev/null; then
 	die "port $port still answers after stop"
 fi
+printf 'ok\n'
+
+printf '== a port another app has\n'
+before=$(state_field message)
+adb shell "toybox nc -s 127.0.0.1 -p $port -L cat" >/dev/null 2>&1 &
+nc_pid=$!
+sleep 3
+start_server --ez tunnel true --ez offline true
+msg=$(wait_stopped_message "$before") || die "start on a taken port did not finish"
+printf 'message: %s\n' "$msg"
+case $msg in
+*"already in use"*) ;;
+*) die "start on a taken port gave an unexpected result" ;;
+esac
+if adb shell run-as "$pkg" cat files/pdd/server.log | grep -q cloudflared:; then
+	die "the tunnel was started for another app's port"
+fi
+kill "$nc_pid" 2>/dev/null || true
+adb shell "pkill -f 'nc -s 127.0.0.1 -p $port'" || true
+i=0
+while adb shell "toybox nc -w 1 127.0.0.1 $port </dev/null" >/dev/null 2>&1; do
+	[ "$i" -lt 10 ] || die "the test's own listener on port $port won't stop"
+	sleep 1
+	i=$((i + 1))
+done
 printf 'ok\n'
 
 printf '== restart with the same login, offline\n'
@@ -230,22 +295,6 @@ wait_advisory() {
 	i=0
 	while [ "$i" -lt 120 ]; do
 		if [ "$(state_field phase)" = STOPPED ] && [ -n "$(state_field advisoryUrl)" ]; then
-			return 0
-		fi
-		sleep 2
-		i=$((i + 2))
-	done
-	return 1
-}
-
-# Waits for a start that should stop by itself with a message other than $1
-# (the one before it started); prints the new message.
-wait_stopped_message() {
-	i=0
-	while [ "$i" -lt 120 ]; do
-		msg=$(state_field message)
-		if [ "$(state_field phase)" = STOPPED ] && [ -z "$(server_pid)" ] && [ "$msg" != "$1" ]; then
-			printf '%s\n' "$msg"
 			return 0
 		fi
 		sleep 2

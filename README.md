@@ -37,6 +37,8 @@ The tunnel goes over the phone's internet connection, so on mobile data everythi
 
 With the tunnel on, copyparty uploads in 1 MiB requests (`u2sz: 1`), the same as the partydrop scripts. Cloudflare holds each upload request before passing it down the tunnel, and copyparty's uploader gives up on a request 9 seconds after it has sent it, so with bigger requests, several uploads at once kept getting dropped and retried. Uploads on your network are a little slower while the tunnel is on. A `u2sz` line in Custom settings overrides it.
 
+Thumbnails are made of JPEG, PNG and GIF files. Other images get a plain icon, since the image library in the app is the newest there is for Android and still has known security bugs in the rarer types.
+
 Some phones stop background apps on their own. If the server dies with the screen off, let partydrop ignore battery optimization when it asks, and see https://dontkillmyapp.com for your phone's maker.
 
 ## Making a release
@@ -51,6 +53,8 @@ Android only installs an update signed with the same key as the app already inst
 4. In the repo, go to Settings > Environments and make an environment named `release`. Tick "Required reviewers" and add yourself, so every release waits for your click. Under "Deployment branches and tags", pick "Selected branches and tags" and add the tag rule `v*`, so only tags can use it.
 5. Add three environment secrets there: `PARTYDROP_KEYSTORE_BASE64` (the text from step 3), `PARTYDROP_KEYSTORE_PASSWORD` (the password) and `PARTYDROP_KEY_ALIAS` (`partydrop`, or whichever alias you used).
 
+6. Put the certificate's SHA-256 in `app/release-cert.sha256`, in small letters without colons, since the Release workflow refuses an APK signed with anything else. `keytool -list -v -keystore partydrop-release.jks` shows it. The certificate is public, it's in every APK.
+
 The key never touches the repo or branch builds. Test builds use the throwaway `app/test-signing.jks` and install as a separate app.
 
 ### Every release
@@ -59,7 +63,7 @@ The key never touches the repo or branch builds. Test builds use the throwaway `
 2. Go to Releases, draft a new release, create a new tag there on main, and publish it. Releases you make end in `.0`, like `v1.0.0.0-rc1` or `v1.0.1.0`; `.1` and up are kept for cloudflared-only releases. Tick "Set as a pre-release" for an rc, since the app only announces full releases.
 3. Go to Actions, click the Release workflow, click Run workflow, pick that tag under "Use workflow from", and run it.
 4. Approve the `release` environment when it asks.
-5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. Then it names the release "partydrop for Android 1.0.0.0-rc1" (or whichever) and writes its notes from the `CHANGELOG.md` entry, with a pre-release line on top for an rc, which APK to get, and a link to everything since the previous release. The run's summary shows the signing certificate's SHA-256, which stays the same from release to release.
+5. The workflow builds from that tag, signs both APKs, checks them, attests them, and attaches them to the release. Then it names the release "partydrop for Android 1.0.0.0-rc1" (or whichever) and writes its notes from the `CHANGELOG.md` entry, with a pre-release line on top for an rc, which APK to get, and a link to everything since the previous release. The run's summary shows the signing certificate's SHA-256, which has to be the one in `app/release-cert.sha256`.
 
 The workflow fails with a message, before building anything, if it's run on a branch, if the tag has no release yet, if the release's pre-release box doesn't match the tag, if the tag doesn't match `gradle.properties`, or if `CHANGELOG.md` has no entry for the version. It also fails if the key secrets are missing. A rerun on the same tag replaces the APKs.
 

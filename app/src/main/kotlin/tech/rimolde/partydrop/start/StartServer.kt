@@ -5,6 +5,7 @@ import tech.rimolde.partydrop.BuildConfig
 import tech.rimolde.partydrop.Constants
 import tech.rimolde.partydrop.core.DataWarning
 import tech.rimolde.partydrop.net.ConnectionType
+import tech.rimolde.partydrop.net.PortCheck
 import tech.rimolde.partydrop.core.LanAddresses
 import tech.rimolde.partydrop.core.Login
 import tech.rimolde.partydrop.core.LoginMaker
@@ -55,6 +56,7 @@ class StartServer(
         (SharePathRules.problem(req.folder, files.privateDirs) ?: folderProblem(req.folder))?.let {
             return fail(it)
         }
+        portProblem(req.port)?.let { return fail(it) }
 
         set(
             state.copy(
@@ -72,6 +74,9 @@ class StartServer(
             return fail("Python didn't start: ${e.message}")
         }
         log.info("Python $python")
+
+        // Again, since the download may have taken a while.
+        portProblem(req.port)?.let { return if (stopping) stopped("Stopped.") else fail(it) }
 
         var tunnelUrl: String? = null
         var tunnelProblem: String? = null
@@ -158,6 +163,13 @@ class StartServer(
             else -> null
         }
     }
+
+    private fun portProblem(port: Int): String? =
+        if (PortCheck.inUse(port)) {
+            "Port $port is already in use by another app. Stop that app, or pick another port in Settings."
+        } else {
+            null
+        }
 
     private fun loginFor(reuse: Boolean): Login {
         if (reuse && files.login.isFile) {

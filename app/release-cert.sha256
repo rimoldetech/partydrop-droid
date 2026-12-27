@@ -1,0 +1,5 @@
+# SHA-256 of the certificate every partydrop for Android release is signed
+# with. tools/check_release_apk.sh refuses a release signed with anything else.
+# Android only installs an update signed with the same key, so this never
+# changes, unless the key is replaced and everyone has to reinstall.
+956aa9e5602e262855b66361e67d024301df3161c8387addb138b2e4b32b5bbe

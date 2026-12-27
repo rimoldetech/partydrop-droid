@@ -65,6 +65,30 @@ class _Lines(io.TextIOBase):
         return False
 
 
+# The image types copyparty may make thumbnails of. Pillow goes by a file's
+# content, not its name, and has readers for dozens of old and rare types that
+# visitors could upload. The newest Pillow there is for Android, 11.0.0, has
+# known memory bugs in several of them, like PSD (CVE-2026-25990). "JPEG" also
+# covers MPO, the two-in-one photos some phones and cameras take. This Pillow
+# is built without WebP, but a later one may not be.
+_IMAGE_TYPES = ("JPEG", "PNG", "GIF", "WEBP")
+
+
+def limit_image_types():
+    """Makes Pillow open only _IMAGE_TYPES, for everything in this process."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    pillow_open = Image.open
+
+    def open_common(fp, mode="r", formats=None):
+        wanted = _IMAGE_TYPES if formats is None else [f for f in formats if f.upper() in _IMAGE_TYPES]
+        return pillow_open(fp, mode, wanted)
+
+    Image.open = open_common
+
+
 def run(sfx, argv, env, log_path, cwd):
     """Runs copyparty until it stops and returns its exit code.
 
@@ -80,6 +104,7 @@ def run(sfx, argv, env, log_path, cwd):
     sys.stdout = sys.stderr = out
     sys.stdin = io.StringIO("")
     sys.argv = [str(sfx)] + [str(a) for a in argv]
+    limit_image_types()
     try:
         runpy.run_path(str(sfx), run_name="__main__")
         return 0
