@@ -96,7 +96,8 @@ def tap(label, scroll=False):
                 time.sleep(1.5)
                 return True
         if scroll:
-            sh("input swipe 500 1200 500 500 300")
+            w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+            sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 400")
         time.sleep(0.7)
     say("tap: not found:", label, words()[:12])
     return False
@@ -124,7 +125,7 @@ def c_baseline():
 
 
 def c_stop_sweep():
-    for d in (0.1, 0.3, 0.5, 0.7, 0.9, 1.1, 1.4, 1.7, 2.0, 2.4, 2.8, 3.3):
+    for d in [round(0.8 + 0.07 * i, 2) for i in range(22)]:
         sh(f"am start -n {CTL} --es action start --es folder {SHARE} --ei port 3923 --ez offline true --ez reuseLogin true >/dev/null; "
            f"sleep {d}; am start -n {CTL} --es action stop >/dev/null")
         t = time.time()
@@ -177,6 +178,25 @@ def c_kill_server():
     reset()
 
 
+def c_kill_shade():
+    start()
+    wait("RUNNING", 60)
+    sh(f"kill -9 {pid()}")
+    time.sleep(4)
+    sh("cmd statusbar expand-notifications")
+    time.sleep(2)
+    say("shade 4 s after the server was killed:", [w for w in words() if "Sharing" in w or w == "Stop"])
+    sh("cmd statusbar collapse")
+
+
+def c_update_start():
+    start("--ez updateCopyparty true")
+    time.sleep(12)
+    wait("STOPPED", 30)
+    ui()
+    say("update and start with nothing newer:", state().get("message"), "| advisoryUrl:", state().get("advisoryUrl"), "| Home:", words()[2:9])
+
+
 def c_wifi():
     sh("svc wifi disable; svc data disable")
     time.sleep(6)
@@ -199,7 +219,7 @@ def c_rotate():
     if not f:
         return say("rotate: no editor", words())
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", f[0]))
-    sh(f"input tap {(x1 + x2) // 2} {y1 + 60}")
+    sh(f"input tap {(x1 + x2) // 2} {y1 + 40}")
     sh("input text UNSAVEDTEXT")
     time.sleep(1)
     say("typed, in editor:", any("UNSAVEDTEXT" in w for w, _, _ in texts()))
@@ -288,7 +308,10 @@ def c_full():
     stop()
     time.sleep(6)
     say("Stop on full storage: server", repr(pid()), brief(), crashes())
-    say("on screen:", words())
+    clear_log()
+    start()
+    time.sleep(6)
+    say("Start on full storage: server", repr(pid()), state().get("phase"), crashes()[:3])
     sh(f"run-as {PKG} rm -f files/filler files/filler2 files/filler3 files/x")
     reset()
 
@@ -304,7 +327,7 @@ def main():
     host("gh", "release", "download", tag, "--repo", "9001/copyparty", "--pattern", "copyparty-sfx.py", "--dir", "/tmp", "--clobber")
     host("adb", "push", "/tmp/copyparty-sfx.py", "/data/local/tmp/sfx.py")
     sh(f"chmod 644 /data/local/tmp/sfx.py; run-as {PKG} mkdir -p files/pdd; run-as {PKG} sh -c 'cat /data/local/tmp/sfx.py >files/pdd/copyparty-sfx.py; echo copyparty={tag} >files/pdd/versions.txt'")
-    for f in (c_baseline, c_stop_sweep, c_port_in_use, c_kill_server, c_wifi, c_rotate, c_theme, c_notification, c_log_select, c_full):
+    for f in (c_baseline, c_stop_sweep, c_rotate, c_theme, c_kill_shade, c_update_start, c_full):
         print("==", f.__name__, flush=True)
         try:
             f()
