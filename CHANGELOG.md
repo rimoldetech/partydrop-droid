@@ -4,13 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.2.0] - 2026-12-27
+
 ### Changed
 
+- The app checks that its port is free before it starts anything, and stops with a message when another app has it.
+- The release checks compare each APK's certificate with the real release certificate, now in `app/release-cert.sha256`. They used to refuse only the test key.
 - The changelog is `CHANGELOG.md` instead of `changes.md`, in the Keep a Changelog format, since that sorts changes by kind and links each version to its code. Entries that had only a date are now under the version they first shipped in.
 
 ### Fixed
 
+- A failed check of the finished APKs now stops the release. It was piped into `tee` for the run's summary, and a pipe only reports its last command, so the check could fail and the APKs still went out. Every release so far has been compared by hand and is signed with the right key.
+- The daily cloudflared run goes red when its planning step fails, for the same reason. It looked like a day with nothing to do.
 - Entries are newest first again: 1.0.1.0 sat below 1.0.0.0, and 1.0.0.0 sat above the later entries, so the file read out of order once the 1.0.1.1 entry went on top.
+
+### Security
+
+- The tunnel can't put another app on the internet any more. It used to start before copyparty had its port, so with the port taken, the public link led to whatever app was listening there, the app said Running, and the login for a server that never started was copied.
+- Thumbnails are only made of JPEG, PNG and GIF files. The Pillow in the app, 11.0.0, is the newest there is for Android, and it has known memory bugs in its readers for rarer types, like PSD (CVE-2026-25990). Pillow goes by a file's content, so anyone who could upload could reach those with a file named .jpg. BMP, TIFF and other types get a plain icon now, and still upload and download as before.
 
 ## [1.0.1.1] - 2026-12-20
 
@@ -142,7 +153,8 @@ All notable changes to this project will be documented in this file.
 
 - The cloudflared build moved into a reusable workflow, cached by version.
 
-[Unreleased]: https://github.com/rimoldetech/partydrop-droid/compare/v1.0.1.1...HEAD
+[Unreleased]: https://github.com/rimoldetech/partydrop-droid/compare/v1.0.2.0...HEAD
+[1.0.2.0]: https://github.com/rimoldetech/partydrop-droid/compare/v1.0.1.1...v1.0.2.0
 [1.0.1.1]: https://github.com/rimoldetech/partydrop-droid/compare/v1.0.1.0...v1.0.1.1
 [1.0.1.0]: https://github.com/rimoldetech/partydrop-droid/compare/v1.0.0.0...v1.0.1.0
 [1.0.0.0]: https://github.com/rimoldetech/partydrop-droid/releases/tag/v1.0.0.0

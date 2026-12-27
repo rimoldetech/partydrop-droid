@@ -99,6 +99,9 @@ jobs:
 
       - name: Name and check the APKs
         run: |
+          # Without this a failed check would go unnoticed: a pipe's result is
+          # its last command's, and tee always works.
+          set -o pipefail
           version=${TAG#v}
           mkdir -p build/release
           cp app/build/outputs/apk/arm64/release/app-arm64-release.apk "build/release/partydrop-$version-arm64-v8a.apk"

@@ -7,6 +7,7 @@ Every couple of months, go through both halves: the app's build tools, then clou
 1. Check for newer versions of what `build.gradle.kts`, `app/build.gradle.kts` and `gradle/wrapper/gradle-wrapper.properties` pin:
     - Android Gradle Plugin: https://developer.android.com/build/releases/gradle-plugin
     - Chaquopy: https://chaquo.com/chaquopy/doc/current/changelog.html. Check which AGP and Python versions it supports BEFORE bumping AGP, since Chaquopy usually lags AGP by a release.
+    - Pillow, which Chaquopy has its own Android builds of: https://chaquo.com/pypi-13.1/pillow/. A build takes the newest one for the app's Python. When there's one newer than 11.0.0, update the version in the "Image types test" step in `.github/workflows/app.yml` and the comment in `copyparty_runner.py`. Keep the short list of image types either way, since new bugs keep turning up in the rare ones.
     - Kotlin compose plugin, Compose BOM, AndroidX libraries: https://developer.android.com/jetpack/androidx/versions
     - Gradle: https://gradle.org/releases/. Update the wrapper with `./gradlew wrapper --gradle-version X.Y.Z --gradle-distribution-sha256-sum <sum>` so the checksum stays pinned.
     - ZXing core: https://github.com/zxing/zxing/releases

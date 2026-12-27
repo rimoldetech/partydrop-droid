@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Checks a release APK before it goes anywhere: it is the real app's package
 # (not the test one), it has the version asked for and the versionCode that
-# version should get, it is signed and the signature verifies, and it isn't
-# signed with the test key in this repo.
+# version should get, it is signed and the signature verifies, and it is signed
+# with the release key (app/release-cert.sha256).
 # Prints the signing certificate's SHA-256.
 #
-# Usage: tools/check_release_apk.sh APK VERSION [allow-test-key]
+# Usage: tools/check_release_apk.sh APK VERSION [test-key]
+# With test-key it has to be signed with the test key in this repo instead, for
+# rehearsing a release where the release key isn't around.
 # Needs the Android SDK's build-tools (apksigner, aapt2) and keytool.
 set -euo pipefail
 export LC_ALL=C
@@ -16,12 +18,13 @@ die() {
 }
 
 if [ $# -lt 2 ] || [ ! -f "$1" ]; then
-	printf 'usage: %s APK VERSION [allow-test-key]\n' "$0" >&2
+	printf 'usage: %s APK VERSION [test-key]\n' "$0" >&2
 	exit 1
 fi
 apk=$1
 version=$2
-allow_test=${3:-}
+key=${3:-release-key}
+[ "$key" = release-key ] || [ "$key" = test-key ] || die "'$key' isn't test-key"
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 [ -n "$sdk" ] || die "ANDROID_HOME is not set"
@@ -60,8 +63,15 @@ fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 test_cert=$(keytool -list -v -keystore "$here/../app/test-signing.jks" -storepass partydrop-test -alias test |
 	sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
-if [ "$cert" = "$test_cert" ] && [ "$allow_test" != allow-test-key ]; then
-	die "signed with the test key, not the release key"
+release_cert=$(sed -n '/^[0-9a-f]\{64\}$/p' "$here/../app/release-cert.sha256")
+[ -n "$test_cert" ] && [ -n "$release_cert" ] || die "couldn't read the certificates to compare with"
+case $key in
+test-key) want_cert=$test_cert ;;
+*) want_cert=$release_cert ;;
+esac
+if [ "$cert" != "$want_cert" ]; then
+	[ "$cert" != "$test_cert" ] || die "signed with the test key, not the release key"
+	die "signed with $cert, not the $key ($want_cert)"
 fi
 
 printf '%s: %s %s (versionCode %s), certificate SHA-256 %s\n' "$(basename -- "$apk")" "$pkg" "$name" "$code" "$cert"

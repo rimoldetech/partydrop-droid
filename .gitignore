@@ -7,3 +7,4 @@ local.properties
 # cloudflared is built by CI (tools/build_cloudflared.sh) and dropped in here.
 /app/src/main/jniLibs/
 secrets/
+__pycache__/

@@ -82,6 +82,8 @@ jobs:
           DRY_RUN: ${{ steps.dry.outputs.dry }}
           RELEASE_NOW: ${{ github.event_name == 'workflow_dispatch' && inputs.release-now }}
         run: |
+          # Without this the job stays green when the plan step fails.
+          set -o pipefail
           tools/cloudflared_update_plan.sh | tee -a "$GITHUB_OUTPUT"
           reason=$(sed -n 's/^reason=//p' "$GITHUB_OUTPUT" | tail -n 1)
           echo "$reason" >>"$GITHUB_STEP_SUMMARY"
